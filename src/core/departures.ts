@@ -1,3 +1,4 @@
+import { isGone } from './time';
 import type { Departure } from './types';
 
 export type Layout = 'grouped' | 'list';
@@ -9,6 +10,10 @@ export interface BoardRow {
   /** Voies des passages affichés, sans doublon, jointes par « / ». */
   platforms: string;
 }
+
+/** Les passages encore à venir : ceux partis depuis plus d'une minute sont écartés. */
+export const upcoming = (departures: Departure[], now: number): Departure[] =>
+  departures.filter((d) => !isGone(d, now));
 
 /** Entier borné, avec repli : une option YAML mal tapée ne doit pas vider la carte. */
 export function clampInt(value: unknown, min: number, max: number, fallback: number): number {

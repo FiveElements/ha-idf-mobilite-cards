@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { boardRows, clampInt, filterDepartures } from '../src/core/departures';
+import { boardRows, clampInt, filterDepartures, upcoming } from '../src/core/departures';
 import { parseDeparture } from '../src/core/parse';
-import { dep } from './fixtures/data';
+import { NOW, dep } from './fixtures/data';
 
 const deps = [
   dep('rerB', 2, { destination: 'Saint-Rémy-lès-Chevreuse', platform: '1' }),
@@ -68,5 +68,12 @@ describe('filtres de la tuile', () => {
   it('sans filtre, rend tout ; filtre inconnu, rien', () => {
     expect(filterDepartures(deps, '', '')).toHaveLength(5);
     expect(filterDepartures(deps, 'T9', undefined)).toHaveLength(0);
+  });
+});
+
+describe('passages à venir', () => {
+  it('upcoming écarte les passages partis depuis plus d’une minute', () => {
+    const list = [dep('m14', -2), dep('m14', -1), dep('m14', 4)].map(parseDeparture);
+    expect(upcoming(list, NOW)).toEqual([list[1], list[2]]);
   });
 });

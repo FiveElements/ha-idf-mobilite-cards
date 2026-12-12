@@ -14,7 +14,7 @@ import {
 import type { HomeAssistant } from '../core/ha-types';
 import { firstStopDevice } from '../core/resolve';
 import { compareLines, messagesForLine, trafficStatus } from '../core/traffic';
-import type { IdfCardConfig, LineInfo, RenderCtx, TrafficMessage } from '../core/types';
+import type { Departure, IdfCardConfig, LineInfo, RenderCtx, TrafficMessage } from '../core/types';
 import { messageList, notice, picto } from '../core/ui/parts';
 
 export const TAG = 'idf-mobilite-traffic-card';
@@ -23,13 +23,32 @@ export interface TrafficConfig extends IdfCardConfig {
   hide_normal?: boolean;
 }
 
-/** L'ensemble des lignes desservies par les arrêts, sans doublon, et tous leurs messages. */
+const lineOf = (d: Departure): LineInfo => ({
+  line_id: d.line_id,
+  line_name: d.line_name,
+  line_label: d.line_label,
+  mode: d.mode,
+  network: d.network,
+  operator: d.operator,
+  color: d.color,
+  text_color: d.text_color,
+});
+
+/**
+ * L'ensemble des lignes desservies par les arrêts exploitables, sans doublon,
+ * et tous leurs messages. Un arrêt sans attribut `lines` (version ancienne
+ * de l'intégration, entité restaurée) retrouve ses lignes dans ses départs,
+ * qui les répètent.
+ */
 export function collectLines(ctx: RenderCtx): { lines: LineInfo[]; messages: TrafficMessage[] } {
   const lines = new Map<string, LineInfo>();
   const messages = new Map<string, TrafficMessage>();
   for (const stop of ctx.stops) {
-    for (const line of stop.data?.lines ?? []) {
-      if (!lines.has(line.line_id)) lines.set(line.line_id, line);
+    const data = stop.data;
+    if (!data) continue;
+    const own = data.lines.length > 0 ? data.lines : data.departures.map(lineOf);
+    for (const line of own) {
+      if (line.line_id && !lines.has(line.line_id)) lines.set(line.line_id, line);
     }
     for (const m of stop.data?.messages ?? []) messages.set(m.id || `${m.title}|${m.text}`, m);
   }
@@ -100,12 +119,26 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
   }
 
   protected renderBody(ctx: RenderCtx<TrafficConfig>): TemplateResult {
+    // Un arrêt introuvable ou indisponible est signalé, jamais passé sous
+    // silence : ses lignes et ses messages manquent, et la carte ne doit pas
+    // conclure « Trafic normal » ni « Aucun incident » à sa place.
+    const problems = ctx.stops
+      .filter((s) => !s.data)
+      .map((s) =>
+        s.status === 'missing'
+          ? notice(t('common.stop_missing', { ref: s.ref }), 'problem')
+          : notice(t('traffic_card.stop_unavailable', { name: s.name }), 'problem')
+      );
     const { lines, messages } = collectLines(ctx);
-    if (lines.length === 0) return notice(t('traffic_card.no_line'));
+    if (lines.length === 0) {
+      return problems.length ? html`${problems}` : notice(t('traffic_card.no_line'));
+    }
     let rows = lines.map((line) => ({ line, msgs: messagesForLine(messages, line.line_id) }));
     if (ctx.config.hide_normal === true) rows = rows.filter((r) => r.msgs.length > 0);
-    if (rows.length === 0) return notice(t('traffic_card.no_incident'));
-    return html`${rows.map(({ line, msgs }) => {
+    if (rows.length === 0) {
+      return problems.length ? html`${problems}` : notice(t('traffic_card.no_incident'));
+    }
+    return html`${problems}${rows.map(({ line, msgs }) => {
       const status = trafficStatus(msgs);
       const key = `line:${line.line_id}`;
       const open = msgs.length > 0 && ctx.isOpen(key);

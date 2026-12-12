@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { IdfMobiliteTrafficCard } from '../../src/cards/traffic';
 import { makeHass } from '../fixtures/hass';
-import { LINES, msg, stopAttributes } from '../fixtures/data';
+import { LINES, dep, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, click, mountCard, text } from '../fixtures/mount';
 
 const A = 'sensor.arret_demo_prochain_depart';
@@ -98,6 +98,66 @@ describe('carte état du trafic', () => {
     const h = makeHass([{ entity_id: A, device: 'dev_chatelet', attributes: stopAttributes() }]);
     const el = await mountCard('idf-mobilite-traffic-card', { device_id: 'dev_chatelet' }, h);
     expect(text(el)).toContain('Aucune ligne connue pour ces arrêts');
+  });
+
+  it('signale un arrêt introuvable au lieu de « Aucune ligne connue »', async () => {
+    const el = await mountCard('idf-mobilite-traffic-card', { device_id: ['dev_vide'] }, hass());
+    expect(text(el)).toContain('Arrêt introuvable : dev_vide');
+    expect(text(el)).not.toContain('Aucune ligne connue');
+  });
+
+  it('signale un arrêt indisponible sans conclure à la place de ses lignes', async () => {
+    const h = makeHass([
+      {
+        entity_id: A,
+        device: 'dev_chatelet',
+        attributes: stopAttributes({ lines: [LINES.m14] }),
+      },
+      {
+        entity_id: B,
+        device: 'dev_gare_de_lyon',
+        state: 'unavailable',
+        attributes: stopAttributes({ stop_name: 'Gare de Lyon', lines: [LINES.rerB] }),
+      },
+    ]);
+    const el = await mountCard(
+      'idf-mobilite-traffic-card',
+      { device_id: ['dev_chatelet', 'dev_gare_de_lyon'] },
+      h
+    );
+    expect($(el, '.empty.problem')?.textContent).toContain(
+      'Gare de Lyon : données PRIM indisponibles'
+    );
+    // Les lignes de l'arrêt exploitable restent affichées ; celles de l'arrêt
+    // indisponible ne sont pas déclarées « normales ».
+    expect($$(el, '.tl .lp').map((e) => e.textContent?.trim())).toEqual(['14']);
+
+    const calm = await mountCard(
+      'idf-mobilite-traffic-card',
+      { device_id: ['dev_chatelet', 'dev_gare_de_lyon'], hide_normal: true },
+      h
+    );
+    expect($(calm, '.empty.problem')).not.toBeNull();
+    expect(text(calm)).not.toContain('Aucun incident');
+
+    const alone = await mountCard(
+      'idf-mobilite-traffic-card',
+      { device_id: ['dev_gare_de_lyon'] },
+      h
+    );
+    expect($(alone, '.empty.problem')).not.toBeNull();
+    expect(text(alone)).not.toContain('Trafic normal');
+    expect(text(alone)).not.toContain('Aucune ligne connue');
+  });
+
+  it('reconstruit les lignes depuis les départs quand lines est absent', async () => {
+    const attributes: Record<string, unknown> = stopAttributes({
+      departures: [dep('m14', 3), dep('t3a', 5), dep('m14', 8)],
+    });
+    delete attributes.lines;
+    const h = makeHass([{ entity_id: A, device: 'dev_chatelet', attributes }]);
+    const el = await mountCard('idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }, h);
+    expect($$(el, '.tl .lp').map((e) => e.textContent?.trim())).toEqual(['14', 'T3a']);
   });
 
   it('getStubConfig et formulaire', () => {

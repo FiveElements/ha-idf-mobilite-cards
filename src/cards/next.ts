@@ -2,7 +2,7 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../localize';
 import { baseStyles } from '../core/ui/styles';
 import { IdfBaseCard, type GridOptions } from '../core/base-card';
-import { clampInt, filterDepartures } from '../core/departures';
+import { clampInt, filterDepartures, upcoming } from '../core/departures';
 import {
   configForm,
   deviceField,
@@ -13,7 +13,8 @@ import {
   type ConfigForm,
 } from '../core/editor';
 import type { HomeAssistant } from '../core/ha-types';
-import { firstStopDevice } from '../core/resolve';
+import { configuredDevices, firstStopDevice } from '../core/resolve';
+import { isRunning } from '../core/time';
 import { trafficStatus } from '../core/traffic';
 import type { IdfCardConfig, RenderCtx } from '../core/types';
 import { notice, picto, timeCell } from '../core/ui/parts';
@@ -84,11 +85,29 @@ export class IdfMobiliteNextCard extends IdfBaseCard<NextConfig> {
   ];
 
   static getConfigForm(): ConfigForm {
-    return configForm([
-      deviceField(false),
-      textField('name'),
-      grid([textField('line'), textField('destination'), themeField, numberField('count', 1, 4)]),
-    ]);
+    return configForm(
+      [
+        deviceField(false),
+        textField('name'),
+        grid([textField('line'), textField('destination'), themeField, numberField('count', 1, 4)]),
+      ],
+      (config) => {
+        // Le sélecteur à appareil unique ne sait pas afficher une liste (copiée
+        // d'une carte tableau, par exemple) : il paraîtrait vide, et choisir un
+        // appareil remplacerait la liste sans prévenir. L'éditeur passe en
+        // YAML avec ce message ; la carte, elle, suit le premier appareil.
+        if (Array.isArray(config.device_id)) throw new Error(t('next.device_list'));
+      }
+    );
+  }
+
+  /** Une liste d'appareils est ramenée à son premier élément : la tuile ne suit qu'un arrêt. */
+  override setConfig(config: NextConfig): void {
+    super.setConfig(
+      Array.isArray(config?.device_id)
+        ? { ...config, device_id: configuredDevices(config)[0] ?? '' }
+        : config
+    );
   }
 
   static getStubConfig(hass?: HomeAssistant): Partial<NextConfig> {
@@ -121,7 +140,14 @@ export class IdfMobiliteNextCard extends IdfBaseCard<NextConfig> {
         ${notice(t('common.unavailable'))}
       </div>`;
     }
-    const deps = filterDepartures(stop.data.departures, c.line, c.destination);
+    // Comme le capteur de l'intégration, la tuile saute les passages
+    // supprimés : son premier passage doit être un départ qu'on peut prendre.
+    // Elle saute aussi les passages partis, manqués ou non desservis.
+    const deps = filterDepartures(
+      upcoming(stop.data.departures, ctx.now).filter(isRunning),
+      c.line,
+      c.destination
+    );
     const first = deps[0];
     if (!first) {
       return html`<div class="tile">

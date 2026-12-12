@@ -13,6 +13,12 @@ export interface ConfigForm {
   schema: HaFormSchema[];
   computeLabel: (s: HaFormSchema) => string;
   computeHelper: (s: HaFormSchema) => string | undefined;
+  /**
+   * Appelé par Home Assistant avant d'ouvrir l'éditeur visuel : s'il lève,
+   * l'éditeur bascule en YAML et affiche le message, au lieu de présenter un
+   * formulaire qui ne sait pas représenter la configuration.
+   */
+  assertConfig?: (config: Record<string, unknown>) => void;
 }
 
 /**
@@ -57,8 +63,12 @@ export const computeHelper = (s: HaFormSchema): string | undefined => {
   return helper === path ? undefined : helper;
 };
 
-export const configForm = (schema: HaFormSchema[]): ConfigForm => ({
+export const configForm = (
+  schema: HaFormSchema[],
+  assertConfig?: (config: Record<string, unknown>) => void
+): ConfigForm => ({
   schema,
   computeLabel,
   computeHelper,
+  ...(assertConfig ? { assertConfig } : {}),
 });

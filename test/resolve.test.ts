@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   configuredDevices,
   configuredEntities,
@@ -59,13 +59,39 @@ describe('résolution des arrêts', () => {
     expect(resolveStops(h, { type: 'x', device_id: 'dev_defense' })[0]?.name).toBe('Bureau');
   });
 
-  it('dédoublonne une entité donnée deux fois', () => {
+  it('dédoublonne un appareil donné deux fois', () => {
     const stops = resolveStops(hass(), {
       type: 'x',
-      entities: [A],
-      device_id: ['dev_chatelet', 'dev_gare_de_lyon'],
+      device_id: ['dev_chatelet', 'dev_gare_de_lyon', 'dev_chatelet'],
     });
     expect(stops.map((s) => s.entityId)).toEqual([A, B]);
+  });
+
+  it('device_id prime sur entity et entities', () => {
+    const stops = resolveStops(hass(), {
+      type: 'x',
+      entity: A,
+      entities: [A],
+      device_id: 'dev_gare_de_lyon',
+    });
+    expect(stops.map((s) => s.entityId)).toEqual([B]);
+    // Sans appareil, les identifiants explicites servent.
+    const explicit = resolveStops(hass(), { type: 'x', entity: B, device_id: [] });
+    expect(explicit.map((s) => s.entityId)).toEqual([B]);
+  });
+
+  it('l’index appareil → capteur suit la référence du registre', () => {
+    const h = hass();
+    expect(stopEntityOfDevice(h, 'dev_chatelet')).toBe(A);
+    // Même objet : l'index déjà calculé sert, sans relire le registre.
+    const spy = vi.spyOn(Object, 'values');
+    expect(stopEntityOfDevice(h, 'dev_gare_de_lyon')).toBe(B);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    // Nouveau registre (Home Assistant remplace l'objet) : nouvel index.
+    const { [A]: _removed, ...rest } = h.entities;
+    expect(stopEntityOfDevice({ ...h, entities: rest }, 'dev_chatelet')).toBeUndefined();
+    expect(stopEntityOfDevice({ ...h, entities: rest }, 'dev_gare_de_lyon')).toBe(B);
   });
 
   it('un appareil sans capteur tombe en « introuvable »', () => {
