@@ -4,7 +4,7 @@ Des cartes Lovelace qui affichent, dans un tableau de bord Home Assistant
 et dans le style de la signalétique **Île-de-France Mobilités**, les données
 temps réel de l'intégration
 [Île-de-France Mobilités](https://github.com/FiveElements/ha-idf-mobilite) :
-prochains départs, état du trafic, prochain passage, heure à laquelle partir et info trafic réseau.
+prochains départs, état du trafic, prochain passage, heure à laquelle partir, info trafic réseau, collecte et quota PRIM.
 
 ![Les trois cartes : prochains départs, état du trafic et prochain passage](assets/apercu.svg)
 
@@ -20,6 +20,7 @@ et les messages sont inventés.*
 | [Prochain passage](cartes/prochain-passage.md) | `custom:idf-mobilite-next-card` | Une tuile compacte, filtrée sur une ligne ou une destination |
 | [Partir maintenant](cartes/partir-maintenant.md) | `custom:idf-mobilite-leave-card` | Quand partir à pied pour attraper le prochain passage |
 | [Info trafic réseau](cartes/info-trafic-reseau.md) | `custom:idf-mobilite-network-card` | Toutes les lignes suivies, sans doublon ; sans configuration, tous les arrêts |
+| [Collecte et quota](cartes/collecte-et-quota.md) | `custom:idf-mobilite-collect-card` | Le rythme de relevé de vos arrêts et le quota PRIM du jour |
 
 Le rendu — pictogrammes, couleurs, thèmes — est décrit dans
 [Le style IDFM](style-idfm.md).
@@ -29,7 +30,8 @@ Le rendu — pictogrammes, couleurs, thèmes — est décrit dans
 L'intégration [Île-de-France Mobilités](https://github.com/FiveElements/ha-idf-mobilite)
 doit être installée et configurée : c'est elle qui interroge l'API PRIM et
 crée **un appareil par arrêt suivi**. Les cartes lisent le capteur
-« Prochain départ » de cet appareil ; elles n'appellent aucun service et ne
+« Prochain départ » de cet appareil (la carte collecte lit aussi les
+capteurs de l'appareil « API PRIM ») ; elles n'appellent aucun service et ne
 déclenchent aucune requête.
 
 Home Assistant **2026.12.2** ou plus récent.
@@ -95,6 +97,7 @@ s'affiche comme avant.
 | `traffic_status` (arrêt et `lines[]`) | État du trafic affiché, sauf un « interrompu » qu'aucun message n'interrompt (panne d'ascenseur) | Déduit des messages |
 | `messages[].category`, `scope` | « Interrompu » pour `interrupted`, icône d'ascenseur pour `equipment`, mention « À cet arrêt » ou « Tout le réseau » | Effet `NO_SERVICE` et sévérité |
 | `polling` | Bandeau « Interrogation suspendue » si le relevé a plus de 20 min | Interrogation supposée active |
+| `interest`, `interest_reason`, `poll_interval`, `freshness`, `data_age`, `next_poll` (intégration v0.4.0) | Niveau de collecte, raison, intervalle, fraîcheur et prochain relevé (carte collecte) | « Données de collecte non disponibles » |
 
 Si l'intégration publie un contrat plus récent que v1, la carte s'affiche
 quand même et le dit une fois dans la console du navigateur.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IdfMobiliteBoardCard } from '../src/cards/board';
+import { IdfMobiliteCollectCard } from '../src/cards/collect';
 import { IdfMobiliteNextCard } from '../src/cards/next';
 import { IdfMobiliteTrafficCard } from '../src/cards/traffic';
 import type { HaFormSchema } from '../src/core/ha-types';
@@ -12,6 +13,7 @@ describe('éditeur visuel', () => {
     ['tableau', IdfMobiliteBoardCard],
     ['tuile', IdfMobiliteNextCard],
     ['trafic', IdfMobiliteTrafficCard],
+    ['collecte', IdfMobiliteCollectCard],
   ] as const)('%s : chaque champ a un libellé du catalogue', (_name, card) => {
     const form = card.getConfigForm();
     for (const field of flatten(form.schema)) {

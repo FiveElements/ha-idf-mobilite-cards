@@ -34,6 +34,9 @@ l'intégration **[Île-de-France Mobilités](https://github.com/FiveElements/ha-
   les lignes suivies, une seule fois chacune, groupées par mode, avec un
   résumé et les messages de tout le réseau ; sans configuration, elle suit
   tous les arrêts de l'intégration.
+- 📊 **[Collecte et quota](https://fiveelements.github.io/ha-idf-mobilite-cards/cartes/collecte-et-quota/)** — le
+  niveau de collecte de chaque arrêt (chaud, tiède, froid…), la fraîcheur
+  de ses données et le quota PRIM du jour (intégration v0.4.0 ou plus).
 
 Les cartes signalent des horaires qui ne sont plus actualisés (quai en échec,
 relevé ancien) et une interrogation suspendue, plutôt que de les faire passer

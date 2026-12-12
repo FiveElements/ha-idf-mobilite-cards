@@ -94,6 +94,7 @@ jobs:
           grep -q 'idf-mobilite-next-card' dist/idf-mobilite-cards.js
           grep -q 'idf-mobilite-leave-card' dist/idf-mobilite-cards.js
           grep -q 'idf-mobilite-network-card' dist/idf-mobilite-cards.js
+          grep -q 'idf-mobilite-collect-card' dist/idf-mobilite-cards.js
           VER="${GITHUB_REF_NAME#v}"
           # Le minifieur peut écrire la version entre guillemets ou accents graves.
           grep -qF "\"$VER\"" dist/idf-mobilite-cards.js || grep -qF "'$VER'" dist/idf-mobilite-cards.js || grep -qF "\`$VER\`" dist/idf-mobilite-cards.js

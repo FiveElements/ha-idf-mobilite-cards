@@ -242,8 +242,9 @@ export const V1 = {
 };
 
 /**
- * Les clés que l'intégration publie sans que les cartes les lisent : les
- * retirer de V1 ne doit rien changer au rendu.
+ * Les clés que l'intégration publie sans que les cartes de départ et de
+ * trafic les lisent : les retirer de V1 ne doit rien changer à leur rendu.
+ * La carte collecte, elle, lit les clés de collecte (`interest`…).
  */
 export const V1_UNREAD = {
   stop: ['next_poll', 'interest', 'interest_reason', 'poll_interval', 'freshness', 'data_age'],

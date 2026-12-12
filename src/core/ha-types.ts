@@ -29,6 +29,12 @@ export interface DeviceRegistryEntry {
   id: string;
   name: string | null;
   name_by_user: string | null;
+  /**
+   * Les entrées de configuration de l'appareil. Un arrêt et l'appareil
+   * « API PRIM » de la même clé partagent la leur : c'est ainsi que la carte
+   * de collecte retrouve le quota des arrêts qu'elle suit.
+   */
+  config_entries?: string[];
 }
 
 export interface HomeAssistant {

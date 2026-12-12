@@ -10,6 +10,7 @@ import { IdfMobiliteTrafficCard, TAG as TRAFFIC } from './cards/traffic';
 import { IdfMobiliteNextCard, TAG as NEXT } from './cards/next';
 import { IdfMobiliteLeaveCard, TAG as LEAVE } from './cards/leave';
 import { IdfMobiliteNetworkCard, TAG as NETWORK } from './cards/network';
+import { IdfMobiliteCollectCard, TAG as COLLECT } from './cards/collect';
 
 /**
  * La version annoncée en console. Le tag de publication est la seule
@@ -23,6 +24,7 @@ defineCard(TRAFFIC, IdfMobiliteTrafficCard, t('traffic_card.name'), t('traffic_c
 defineCard(NEXT, IdfMobiliteNextCard, t('next.name'), t('next.description'));
 defineCard(LEAVE, IdfMobiliteLeaveCard, t('leave_card.name'), t('leave_card.description'));
 defineCard(NETWORK, IdfMobiliteNetworkCard, t('network_card.name'), t('network_card.description'));
+defineCard(COLLECT, IdfMobiliteCollectCard, t('collect.name'), t('collect.description'));
 
 console.info(
   `%c IDF-MOBILITE-CARDS %c ${VERSION}`,
@@ -37,6 +39,7 @@ declare global {
     'idf-mobilite-next-card': IdfMobiliteNextCard;
     'idf-mobilite-leave-card': IdfMobiliteLeaveCard;
     'idf-mobilite-network-card': IdfMobiliteNetworkCard;
+    'idf-mobilite-collect-card': IdfMobiliteCollectCard;
   }
 }
 
@@ -46,4 +49,5 @@ export {
   IdfMobiliteNextCard,
   IdfMobiliteLeaveCard,
   IdfMobiliteNetworkCard,
+  IdfMobiliteCollectCard,
 };

@@ -40,6 +40,7 @@ describe('contrat d’attributs', () => {
     expect(data).toMatchObject({ contractVersion: null, polling: true, walk: null });
     // Une clé v1 absente reste absente, pas `undefined` : l'objet garde sa forme v0.1.
     expect('trafficStatus' in data).toBe(false);
+    expect('collect' in data).toBe(false);
     expect(data.departures).toHaveLength(3);
     expect(data.departures.every((d) => !('running' in d) && d.leave_at === null)).toBe(true);
     expect(data.lines).toHaveLength(3);
@@ -58,6 +59,14 @@ describe('contrat d’attributs', () => {
     expect(data.departures.map((d) => d.running)).toEqual([true, false, true]);
     expect(data.lines.map((l) => l.traffic_status)).toEqual(['ok', 'ok', 'stop']);
     expect(data.messages[0]).toMatchObject({ category: 'interrupted', scope: 'line' });
+    expect(data.collect).toEqual({
+      interest: 'hot',
+      reason: 'window',
+      pollInterval: 60,
+      freshness: 'fresh',
+      dataAge: 30,
+      nextPoll: '2026-12-12T09:00:30+00:00',
+    });
   });
 
   it.each([
@@ -104,7 +113,24 @@ describe('contrat d’attributs', () => {
     expect(text(tile)).not.toContain('Supprimé');
   });
 
-  // V1 sans les clés que les cartes ne lisent pas.
+  it('la carte collecte rend v0.1 (mise à jour conseillée) et v1 (collecte)', async () => {
+    const config = { device_id: ['dev_chatelet'], show_quota: false };
+    const old = await mountCard('idf-mobilite-collect-card', config, hass(V01));
+    expect($(old, '.cs-name')?.textContent).toBe('Gare Démo');
+    expect($(old, '.cs-note')?.textContent).toBe(
+      "Données de collecte non disponibles : mettez l'intégration à jour (v0.4.0 ou plus)"
+    );
+    const v1 = await mountCard('idf-mobilite-collect-card', config, hass(V1));
+    expect($(v1, '.lvl.hot')?.textContent?.trim()).toBe('Niveau de collecte : Chaud');
+    expect($$(v1, 'ul.facts li').map((li) => li.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Plage active',
+      'relevé toutes les 1 min',
+      "À jour, il y a moins d'une minute",
+      'prochain relevé à 10:00',
+    ]);
+  });
+
+  // V1 sans les clés que les cartes de départ et de trafic ne lisent pas.
   const { walk, departures, ...stop } = V1;
   const bare: Record<string, unknown> = {
     ...Object.fromEntries(Object.entries(stop).filter(([k]) => !V1_UNREAD.stop.includes(k))),

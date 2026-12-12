@@ -99,6 +99,25 @@ describe('contrastes des thèmes', () => {
     expect(own.indexOf('animation')).toBeGreaterThan(motion);
   });
 
+  it('collecte : jauge et pastilles de niveau font 3:1 sur le fond de la carte', () => {
+    const base = block('ha-card');
+    const colour = (theme: string, name: string): Rgb =>
+      rgb(prop(theme, name) ?? prop(base, name) ?? '#000000');
+    // La jauge (vert, rouge en alerte) et les pastilles chaud, tiède, froid.
+    const NAMES = ['--idf-ok', '--idf-stop', '--idf-warn', '--idf-info'];
+    for (const theme of [dark, light]) {
+      const bg = rgb(prop(theme, '--idf-bg') ?? '#000000');
+      for (const name of NAMES)
+        expect(ratio(colour(theme, name), bg), name).toBeGreaterThanOrEqual(3);
+    }
+    // Thème ha : sur la carte claire et la carte sombre par défaut.
+    for (const bg of ['#ffffff', '#1c1c1c']) {
+      for (const name of NAMES) {
+        expect(ratio(colour(ha, name), rgb(bg)), `${name} sur ${bg}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
   it('ha : la couleur des statuts fait 4,5:1 sur une carte claire comme sombre', () => {
     const status = prop(ha, '--idf-status');
     const m =

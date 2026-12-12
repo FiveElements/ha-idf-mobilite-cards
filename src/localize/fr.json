@@ -73,7 +73,7 @@
     "stop_polling": "{name} : interrogation suspendue, état du trafic non actualisé"
   },
   "network_card": {
-    "name": "IDFM — Info trafic réseau",
+    "name": "IDF Mobilités — Info trafic réseau",
     "description": "Vue d'ensemble du trafic de toutes vos lignes, sans doublon.",
     "title": "Info trafic",
     "no_stop": "Aucun arrêt Île-de-France Mobilités configuré",
@@ -95,7 +95,7 @@
     "device_list": "La tuile suit un seul arrêt : « device_id » doit être un appareil, pas une liste. La carte utilise le premier de la liste."
   },
   "leave_card": {
-    "name": "IDFM — Partir maintenant",
+    "name": "IDF Mobilités — Partir maintenant",
     "description": "Quand partir à pied pour attraper le prochain passage.",
     "no_walk": "Trajet à pied non configuré dans l'intégration",
     "none": "Aucun départ atteignable",
@@ -103,6 +103,70 @@
     "row": "partir à {time}",
     "alert": "il est temps de partir",
     "device_list": "La carte « Partir maintenant » suit un seul arrêt : « device_id » doit être un appareil, pas une liste. La carte utilise le premier de la liste."
+  },
+  "collect": {
+    "name": "IDF Mobilités — Collecte et quota",
+    "description": "Niveau de collecte de vos arrêts et quota du jour de l'API PRIM.",
+    "title": "Collecte PRIM",
+    "level_sr": "Niveau de collecte : ",
+    "level": {
+      "hot": "Chaud",
+      "warm": "Tiède",
+      "cold": "Froid",
+      "suspended": "Suspendu",
+      "manual": "À la demande"
+    },
+    "reason": {
+      "explicit": "Demande explicite",
+      "watch": "Surveillance",
+      "window": "Plage active",
+      "habit": "Habitude",
+      "presence": "Présence",
+      "automation": "Utilisé par une automatisation",
+      "default": "Aucun signal configuré",
+      "none": "Aucun signal actif",
+      "switch": "Interrogation coupée",
+      "idle": "Veille (personne n'est là)",
+      "quota": "Quota PRIM tendu",
+      "manual": "Interrogation périodique désactivée"
+    },
+    "reason_other": "Autre raison",
+    "interval_min": "relevé toutes les {n} min",
+    "interval_s": "relevé toutes les {n} s",
+    "no_interval": "pas de relevé périodique",
+    "freshness": {
+      "fresh": "À jour",
+      "recent": "Récent",
+      "stale": "Périmé",
+      "restored": "Repris au démarrage",
+      "none": "Aucune donnée"
+    },
+    "age_now": "il y a moins d'une minute",
+    "age_min": "il y a {n} min",
+    "age_h": "il y a {n} h",
+    "next_poll": "prochain relevé à {time}",
+    "manual": "Interrogation automatique désactivée : l'arrêt n'est relevé qu'à la demande.",
+    "no_collect": "Données de collecte non disponibles : mettez l'intégration à jour (v0.4.0 ou plus)",
+    "quota_title": "Quota PRIM du jour",
+    "api": {
+      "stop_monitoring": "Départs",
+      "navitia": "Navitia",
+      "disruptions_bulk": "Info trafic réseau",
+      "general_message": "Messages"
+    },
+    "quota_label": "Quota restant : {api}",
+    "quota_value": "{remaining} / {limit}",
+    "quota_text": "{remaining} requêtes restantes sur {limit}",
+    "quota_remaining": "{remaining} requêtes restantes",
+    "quota_unknown": "quota inconnu",
+    "quota_low": "quota bas",
+    "blocked": "bloqué jusqu'à {time}",
+    "planned": "{n} prévues par jour",
+    "requests_one": "{n} requête aujourd'hui",
+    "requests_other": "{n} requêtes aujourd'hui",
+    "saved": "{n} % économisées",
+    "api_missing": "Appareil « API PRIM » introuvable : quota non affiché",
+    "no_quota": "Aucun capteur de quota activé"
   },
   "editor": {
     "device_id": "Arrêt (appareil Île-de-France Mobilités)",
@@ -130,7 +194,11 @@
     "count": "Passages affichés",
     "device_list": "L'éditeur visuel attend une liste d'appareils : écrivez « device_id » sous forme de liste (une ligne « - … » par arrêt).",
     "show_leave": "Heure de départ à pied",
-    "show_leave_helper": "Affiché seulement si le temps de marche est configuré dans l'intégration."
+    "show_leave_helper": "Affiché seulement si le temps de marche est configuré dans l'intégration.",
+    "api_device_id": "Appareil « API PRIM »",
+    "api_device_id_helper": "Vide : celui de la clé API des arrêts choisis.",
+    "show_stops": "Collecte des arrêts",
+    "show_quota": "Quota et requêtes du jour"
   },
   "severity": {
     "perturbation": "Perturbation",
