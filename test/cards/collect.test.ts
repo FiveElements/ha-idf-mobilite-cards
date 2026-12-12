@@ -521,6 +521,15 @@ describe('carte collecte : éditeur', () => {
     });
     expect(IdfMobiliteCollectCard.getStubConfig()).toEqual({ device_id: [], theme: 'light' });
   });
+
+  it('le nom de l’arrêt est un titre de section, comme le quota', async () => {
+    const el = await mount();
+    expect($(el, 'h3.cs-name')?.textContent).toBe('Gare Démo');
+    expect($(el, 'h3.sec')?.textContent).toBe('Quota PRIM du jour');
+    const bare = await mount(hass(stopAttributes({ stop_name: 'Gare Démo' })));
+    expect($(bare, '.cs-note')?.textContent).not.toBe('');
+    expect($(bare, 'h3.cs-name')?.textContent).toBe('Gare Démo');
+  });
 });
 
 describe('collecte : à la demande, sans arrêt, durées longues', () => {

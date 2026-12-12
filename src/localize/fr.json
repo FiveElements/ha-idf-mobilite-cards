@@ -108,7 +108,7 @@
     "none": "Aucun départ atteignable",
     "advised": "Heure de départ conseillée : {time}",
     "row": "partir à {time}",
-    "alert": "il est temps de partir",
+    "alert": "Il est temps de partir",
     "device_list": "La carte « Partir maintenant » suit un seul arrêt : « device_id » doit être un appareil, pas une liste. La carte utilise le premier de la liste."
   },
   "collect": {
@@ -194,6 +194,7 @@
   "editor": {
     "device_id": "Arrêt (appareil Île-de-France Mobilités)",
     "device_id_helper": "L'appareil créé par l'intégration pour chaque arrêt suivi.",
+    "device_id_all_helper": "Vide : tous les arrêts de l'intégration.",
     "title": "Titre",
     "theme": "Style",
     "theme_dark": "Écran en station (bleu nuit)",
@@ -215,6 +216,7 @@
     "line_helper": "Indice de ligne, sans le préfixe « RER ». Vide : toutes les lignes.",
     "destination": "Destination contient",
     "count": "Passages affichés",
+    "count_following": "Passages suivants affichés",
     "device_list": "L'éditeur visuel attend une liste d'appareils : écrivez « device_id » sous forme de liste (une ligne « - … » par arrêt).",
     "show_leave": "Heure de départ à pied",
     "show_leave_helper": "Affiché seulement si le temps de marche est configuré dans l'intégration.",

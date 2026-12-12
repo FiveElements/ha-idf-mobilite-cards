@@ -229,12 +229,18 @@ describe('carte tableau des départs', () => {
     expect(IdfMobiliteBoardCard.getStubConfig(makeHass())).toMatchObject({ device_id: [] });
   });
 
-  it('getConfigForm : sélecteur d’appareil multiple filtré sur l’intégration', () => {
+  it('getConfigForm : sélecteur d’appareil multiple filtré sur les arrêts de l’intégration', () => {
     const form = IdfMobiliteBoardCard.getConfigForm();
     expect(form.schema[0]).toEqual({
       name: 'device_id',
       required: true,
-      selector: { device: { filter: { integration: 'idf_mobilite' }, multiple: true } },
+      selector: {
+        device: {
+          filter: { integration: 'idf_mobilite' },
+          entity: { integration: 'idf_mobilite', domain: 'sensor', device_class: 'enum' },
+          multiple: true,
+        },
+      },
     });
     const names = JSON.stringify(form.schema);
     for (const n of [
@@ -268,6 +274,14 @@ describe('carte tableau des départs', () => {
     expect(el.getCardSize()).toBe(4);
     el.setConfig({ type: 'x', device_id: ['a', 'b', 'c'], max_departures: 30 });
     expect(el.getCardSize()).toBe(40);
+  });
+
+  it('getCardSize compte le bandeau unique de synchronisation désactivée', async () => {
+    const calm = await mount({ departures: [] }, { max_departures: 2 });
+    expect(calm.getCardSize()).toBe(4);
+    const off = await mount({ ...SYNC_OFF, departures: [] }, { max_departures: 2 });
+    expect($$(off, '.empty.sync-off')).toHaveLength(1);
+    expect(off.getCardSize()).toBe(5);
   });
 
   it('chaque champ de l’éditeur annonce la valeur par défaut que la carte applique', () => {

@@ -24,11 +24,23 @@ export interface ConfigForm {
 /**
  * Le sélecteur d'arrêt : un **appareil** de l'intégration, jamais une entité.
  * La carte retrouve elle-même le capteur « Prochain départ » de l'appareil.
+ *
+ * Seuls les appareils qui portent un capteur d'énumération de l'intégration
+ * sont proposés : les appareils d'arrêt en ont depuis la v0.2 (état du
+ * trafic, statut du prochain passage), l'appareil « API PRIM » jamais. Un
+ * filtre sur l'horodatage ne suffirait pas : depuis la v0.5, l'appareil
+ * « API PRIM » porte aussi un capteur horodaté (fin de synchronisation).
  */
 export const deviceField = (multiple: boolean): HaFormSchema => ({
   name: 'device_id',
   required: true,
-  selector: { device: { filter: { integration: PLATFORM }, multiple } },
+  selector: {
+    device: {
+      filter: { integration: PLATFORM },
+      entity: { integration: PLATFORM, domain: 'sensor', device_class: 'enum' },
+      multiple,
+    },
+  },
 });
 
 /** Le style ; absent, la carte prend l'écran en station (`dark`, voir `IdfBaseCard.theme`). */

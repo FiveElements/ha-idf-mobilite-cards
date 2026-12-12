@@ -15,7 +15,7 @@ Sans `device_id` (ni `entity` / `entities`), la carte suit **tous les
 arrêts** de l'intégration : elle cherche dans le registre de Home Assistant
 chaque capteur « Prochain départ » d'Île-de-France Mobilités. Un arrêt ajouté
 à l'intégration y apparaît de lui-même. Avec `device_id`, elle ne suit que
-ces arrêts.
+ces arrêts. Dans l'éditeur visuel, le champ des arrêts peut rester vide.
 
 ## Ce qui s'affiche
 

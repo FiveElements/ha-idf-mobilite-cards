@@ -5,6 +5,7 @@ import { IdfBaseCard } from '../core/base-card';
 import {
   assertDeviceList,
   boolField,
+  computeHelper,
   configForm,
   deviceField,
   grid,
@@ -158,7 +159,12 @@ export class IdfMobiliteNetworkCard extends IdfBaseCard<NetworkConfig> {
         letter-spacing: 0.04em;
         color: var(--idf-muted);
       }
-      .mode-head + .tl {
+      ul.rows {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .mode-head + ul.rows > li:first-child > .tl {
         border-top: none;
       }
       .net ul.messages {
@@ -168,7 +174,7 @@ export class IdfMobiliteNetworkCard extends IdfBaseCard<NetworkConfig> {
   ];
 
   static getConfigForm(): ConfigForm {
-    return configForm(
+    const form = configForm(
       [
         // Facultatif : sans appareil, la carte suit tous les arrêts de l'intégration.
         { ...deviceField(true), required: false },
@@ -181,6 +187,12 @@ export class IdfMobiliteNetworkCard extends IdfBaseCard<NetworkConfig> {
       ],
       assertDeviceList
     );
+    // L'aide commune dit « l'appareil de l'arrêt » ; ici, le champ peut rester vide.
+    return {
+      ...form,
+      computeHelper: (s) =>
+        s.name === 'device_id' ? t('editor.device_id_all_helper') : computeHelper(s),
+    };
   }
 
   /** Sans appareil : la carte neuve suit d'emblée tous les arrêts. */
@@ -238,6 +250,11 @@ export class IdfMobiliteNetworkCard extends IdfBaseCard<NetworkConfig> {
     const head = summary(rows, ctx.stops, ctx.now);
     const messages = ctx.config.show_messages !== false;
     const more = 'network:all';
+    // Sans titre de carte (pas de h2), les titres de section montent d'un
+    // niveau : un lecteur d'écran ne voit pas de niveau sauté.
+    const title = typeof ctx.config.title === 'string' ? ctx.config.title : this.defaultTitle();
+    const heading = (cls: string, label: string): TemplateResult =>
+      title ? html`<h3 class=${cls}>${label}</h3>` : html`<h2 class=${cls}>${label}</h2>`;
     return html`${problems}
       <div class="summary">
         <span class="st ${head.key}"
@@ -247,7 +264,7 @@ export class IdfMobiliteNetworkCard extends IdfBaseCard<NetworkConfig> {
       ${
         messages && network.length > 0
           ? html`<section class="net">
-              <h3 class="net-head">${t('network_card.network')}</h3>
+              ${heading('net-head', t('network_card.network'))}
               ${messageList(network, { open: ctx.isOpen(more), toggle: () => ctx.toggle(more) })}
             </section>`
           : nothing
@@ -256,12 +273,17 @@ export class IdfMobiliteNetworkCard extends IdfBaseCard<NetworkConfig> {
         byMode(shownRows(rows, ctx.config)),
         (g) => g.label,
         (g) =>
-          html`<h3 class="mode-head">${g.label}</h3>
-            ${repeat(
-              g.rows,
-              (r) => r.key,
-              (r) => lineRow(r.line, messages ? r.msgs : [], r.status, ctx, `line:${r.key}`)
-            )}`
+          html`${heading('mode-head', g.label)}
+            <ul class="rows" role="list">
+              ${repeat(
+                g.rows,
+                (r) => r.key,
+                (r) =>
+                  html`<li>
+                    ${lineRow(r.line, messages ? r.msgs : [], r.status, ctx, `line:${r.key}`)}
+                  </li>`
+              )}
+            </ul>`
       )}`;
   }
 }

@@ -206,6 +206,16 @@ l'éditeur passe en YAML au lieu d'afficher un sélecteur vide. Le tableau, la
 carte trafic et la carte réseau font l'inverse (`assertDeviceList`) : leur
 sélecteur multiple lève une `TypeError` sur une chaîne.
 
+Le sélecteur d'arrêt (`deviceField`, `editor.ts`) ne propose que les
+appareils qui portent un capteur d'énumération de l'intégration
+(`entity: { integration, domain: 'sensor', device_class: 'enum' }`) : les
+appareils d'arrêt en ont depuis la v0.2, l'appareil « API PRIM » jamais. Un
+filtre sur `timestamp` ne suffit pas : depuis la v0.5, l'appareil API porte
+aussi un capteur horodaté (fin de synchronisation). Le sélecteur
+`api_device_id` de la collecte garde le seul filtre d'intégration : aucun
+capteur de quota n'a de `device_class`, et les entités propres à l'appareil
+API (sélecteur, bouton, nombre) n'existent que depuis la v0.5.
+
 La carte « Info trafic réseau » (`idf-mobilite-network-card`) est la seule
 dont l'arrêt est facultatif : elle redéfinit `resolve` du socle pour appeler
 `resolveStops(hass, config, { discover: true })`, qui, sans `device_id` ni
@@ -270,6 +280,11 @@ active), `requests_today` et `requests_saved_today`.
   d'un `rect` : aucune valeur n'atteint un attribut `style`. Elle porte
   `role="meter"` et `aria-valuenow`, `-min`, `-max`, `-valuetext` ; sous
   10 % restant (`QUOTA_LOW`), elle passe en rouge, doublé de « quota bas ».
+  Un contour en `--idf-muted` dessine sa piste, invisible sinon sur le fond.
+- Le nom d'un arrêt est un `h3`, comme le titre du quota. La pastille de
+  niveau suit une échelle **neutre** en `--idf-info` : pleine (chaud), à
+  moitié pleine (tiède), vide (froid), cercle gris (pause) ; jamais le rouge
+  ni l'orange d'une alerte.
 
 ### Le socle
 
@@ -374,8 +389,18 @@ cette minute, puis le passage suivant. Le décompte vient de `leaveLabel`
 (minutes arrondies vers le **haut**, comme l'intégration dans `walk.py` et
 comme la tuile : « Partez maintenant » une fois `leave_at` atteint). Alerte quand il est
 inférieur ou égal à `walk.warn_before` (5 min sans lui) : bordure et texte
-en `--idf-warn`, doublés d'un `.sr-only` ; la pulsation n'existe que sous
-`prefers-reduced-motion: no-preference`. Sans `walk` ni aucun `leave_at`,
+en `--idf-warn`, doublés d'un texte visible et fixe « Il est temps de
+partir » avec l'icône `mdi:alert-circle` (`.lv-alert`) ; la pulsation
+n'existe que sous `prefers-reduced-motion: no-preference`. Un passage visé
+non actualisé (`staleDeparture`, la règle de `timeCell` : quai en échec ou
+relevé de plus de 20 min, synchronisation désactivée comprise) n'est jamais
+une alerte : compte à rebours, heure conseillée et passages suivants
+concernés passent en classe `theoretical` (couleur du texte, italique),
+doublés de « horaire non actualisé » en `.sr-only`. Sous 300 px de large, la
+destination passe sur deux lignes et la voie sur sa propre ligne ; horaire
+et heure de départ ne sont jamais coupés. Son `getCardSize` compte `count`,
+le titre et les bandeaux (synchronisation, état de l'arrêt, état de la
+ligne), depuis `hass` et la configuration. Sans `walk` ni aucun `leave_at`,
 « Trajet à pied non configuré dans l'intégration » ; un `walk` publié sans
 minutes donne « Temps de marche indisponible » (neutre), et les `leave_at`
 publiés servent encore ; sinon, sans passage atteignable, « Aucun départ
@@ -390,7 +415,11 @@ trie par mode (`modeOf` : métro, RER, train, tram, bus, câble) puis par
 indice naturel. Son résumé ne dit « Trafic normal » que si aucune ligne
 n'est perturbée ni inconnue et que tous les arrêts sont lus ; sinon il
 compte les arrêts sans données, et ceux en pause sans relevé récent
-(« N arrêt sans relevé récent »).
+(« N arrêt sans relevé récent »). Les rangées d'un groupe forment une liste
+(`ul.rows`, `role="list"`) ; les titres de groupe et « Sur tout le réseau »
+sont des `h3` sous le titre de carte, des `h2` quand le titre est vide.
+L'aide de son champ `device_id`, facultatif, dit « Vide : tous les arrêts de
+l'intégration. ».
 
 ### Le style IDFM
 
@@ -410,7 +439,8 @@ trop juste à pied est atténué en couleur (`--idf-muted`), jamais en
 opacité. `test/styles.test.ts` calcule ces ratios. « À quai » pulse en **opacité** (jamais
 `visibility`, qui sortait le texte de l'arbre d'accessibilité), quatre fois.
 `ha-card` est un conteneur (`container-type: inline-size`) : sous 420 px, le
-tableau passe la destination sur deux lignes et garde un horaire par rangée. Les couleurs de
+tableau passe la destination sur deux lignes et garde un horaire par rangée ;
+sous 300 px, « Partir maintenant » fait de même. Les couleurs de
 la signalétique sont écrites en dur dans `src/core/ui/styles.ts` — c'est
 l'objet des thèmes `dark` et `light` ; le thème `ha` ne lit que les
 variables CSS de Home Assistant.

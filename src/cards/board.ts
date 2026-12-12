@@ -6,6 +6,7 @@ import {
   clampInt,
   paused,
   staleDeparture,
+  syncOff,
   upcoming,
   type BoardRow,
   type Layout,
@@ -275,7 +276,11 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
     // Même règle que la résolution : les appareils, s'il y en a, priment.
     const stops = configuredDevices(config).length || configuredEntities(config).length;
     const rows = clampInt(config.max_departures, 1, 30, BOARD_DEFAULTS.max_departures);
-    return Math.min(40, 1 + Math.max(1, stops) * (1 + Math.ceil(rows * 0.8)));
+    // Le bandeau unique « Synchronisation désactivée » (`syncNotice`), connu
+    // seulement avec `hass`.
+    const hass = this.hass;
+    const banner = hass ? this.resolve(hass, config).some((s) => s.data && syncOff(s.data)) : false;
+    return Math.min(40, 1 + (banner ? 1 : 0) + Math.max(1, stops) * (1 + Math.ceil(rows * 0.8)));
   }
 
   /** Sous six colonnes, la destination n'a plus de place à côté de deux horaires. */

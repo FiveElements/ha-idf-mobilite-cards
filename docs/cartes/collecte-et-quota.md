@@ -19,7 +19,7 @@ s'affiche quand même s'il est publié.
 
 | Affiché | Vient de | Sens |
 | --- | --- | --- |
-| **Chaud**, **Tiède**, **Froid**, **Suspendu**, **À la demande** | `interest` | Le niveau de collecte ; la pastille de couleur est toujours doublée du texte |
+| **Chaud**, **Tiède**, **Froid**, **Suspendu**, **À la demande** | `interest` | Le niveau de collecte, toujours écrit ; sa pastille bleue est pleine (chaud), à moitié pleine (tiède) ou vide (froid), grise en pause. Ce n'est pas une alerte : ni rouge ni orange |
 | *Plage active*, *Présence*, *Habitude*… | `interest_reason` | Pourquoi l'arrêt a ce niveau ; une raison que la carte ne connaît pas s'écrit *Autre raison* |
 | *relevé toutes les 2 min* | `poll_interval` | *pas de relevé périodique* quand l'intégration n'en prévoit pas |
 | *À jour*, *Récent*, *Périmé*, *Repris au démarrage*, *Aucune donnée* | `freshness` | La fraîcheur du tableau de l'arrêt ; *Périmé* est mis en évidence |
@@ -74,7 +74,7 @@ toutes ces cartes, elle n'appelle jamais de service.
 Les capteurs de l'appareil **« API PRIM »** de l'intégration :
 
 - **un quota par famille d'API** : restant / limite du jour, avec une jauge
-  (lue par un lecteur d'écran comme *12 000 requêtes restantes sur 20 000*).
+  au contour visible (lue par un lecteur d'écran comme *12 000 requêtes restantes sur 20 000*).
   Sous 10 % restant, la jauge passe en rouge et *quota bas* s'affiche ;
   *bloqué jusqu'à 14:30* (ou *jusqu'au 13/12 à 14:30*) quand PRIM refuse les
   requêtes jusqu'à cette heure.
