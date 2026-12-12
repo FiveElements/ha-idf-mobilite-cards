@@ -93,7 +93,9 @@ jobs:
           grep -q 'idf-mobilite-board-card' dist/idf-mobilite-cards.js
           grep -q 'idf-mobilite-traffic-card' dist/idf-mobilite-cards.js
           grep -q 'idf-mobilite-next-card' dist/idf-mobilite-cards.js
-          grep -qF "\"${GITHUB_REF_NAME#v}\"" dist/idf-mobilite-cards.js
+          VER="${GITHUB_REF_NAME#v}"
+          # Le minifieur peut écrire la version entre guillemets ou accents graves.
+          grep -qF "\"$VER\"" dist/idf-mobilite-cards.js || grep -qF "'$VER'" dist/idf-mobilite-cards.js || grep -qF "\`$VER\`" dist/idf-mobilite-cards.js
       # La provenance du bundle est vérifiable : `gh attestation verify
       # idf-mobilite-cards.js -R FiveElements/ha-idf-mobilite-cards`.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
