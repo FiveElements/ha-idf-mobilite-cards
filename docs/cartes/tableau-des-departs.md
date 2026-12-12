@@ -13,7 +13,7 @@ et destination, les minutes restantes en jaune.
 | Option | Type | Défaut | Rôle |
 | --- | --- | --- | --- |
 | `device_id` | appareil ou liste d'appareils | — | Le ou les arrêts (appareils de l'intégration) |
-| `entity` / `entities` | identifiant(s) | — | Surcharge : capteur(s) « Prochain départ » explicites |
+| `entity` / `entities` | identifiant(s) | — | Capteur(s) « Prochain départ » explicites, utilisés seulement sans `device_id` |
 | `title` | texte | — | Titre affiché en tête de carte |
 | `theme` | `dark` \| `light` \| `ha` | `dark` | Voir [Le style IDFM](../style-idfm.md) |
 | `layout` | `grouped` \| `list` | `grouped` | Groupé par ligne + destination, ou liste chronologique |
@@ -46,13 +46,15 @@ times_per_row: 2
 | *`7 min`* (italique, atténué) | Horaire théorique, sans suivi temps réel |
 | `11:15` | Départ dans une heure ou plus |
 | **À quai** (clignote) | Le véhicule est à l'arrêt |
-| **À l'approche** (clignote) | Moins d'une minute |
+| **À l'approche** (clignote) | Départ prévu entre une minute avant et une minute après maintenant ; en italique atténué s'il n'y a pas de suivi temps réel |
+| *(rangée retirée)* | Départ dépassé de plus d'une minute : le passage est parti, la carte le retire sans attendre la mise à jour suivante de l'intégration |
 | `Supprimé`, `Parti`, `Non desservi` | Statut publié par l'API ; une rangée entièrement supprimée est barrée |
 | pastille orange `+3` | Retard en minutes ; l'horaire prévu s'affiche au survol |
 
 Le clignotement s'arrête si le système demande de réduire les animations
-(`prefers-reduced-motion`). Le compte à rebours est recalculé toutes les
-15 secondes dans le navigateur, sans requête.
+(`prefers-reduced-motion`). Le compte à rebours est recalculé dans le
+navigateur, sans requête, toutes les 15 secondes à partir de chaque
+changement de minute : l'horloge d'en-tête change à la minute pile.
 
 ## Le bandeau des messages
 

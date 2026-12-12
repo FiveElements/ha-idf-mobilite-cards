@@ -143,7 +143,19 @@ dans `sensor.py` et `parser.py` de l'intégration.
 - `device_id` (une chaîne, ou une liste pour le tableau et le trafic) :
   le capteur est cherché dans `hass.entities` par `device_id`,
   `platform === 'idf_mobilite'` et `translation_key === 'next_departure'` ;
-- `entity` / `entities` : surcharge explicite, pour une configuration YAML.
+- `entity` / `entities` : identifiants explicites, pour une configuration
+  YAML. Ils ne servent que **sans** `device_id` : dès qu'un appareil est
+  renseigné, il prime et ils sont ignorés. L'éditeur visuel ne montre que
+  l'appareil ; une surcharge oubliée qui passerait devant rendrait le
+  sélecteur sans effet, sans rien qui dise pourquoi.
+
+La table appareil → capteur est calculée une fois par **référence** de
+`hass.entities` (`WeakMap` dans `resolve.ts`) : Home Assistant remplace
+l'objet quand le registre change. Ne la recalculez pas à chaque rendu.
+
+La tuile ne suit qu'un arrêt : son `setConfig` ramène un `device_id` en liste
+au premier, et son `getConfigForm` porte un `assertConfig` qui lève sur une
+liste, pour que l'éditeur passe en YAML au lieu d'afficher un sélecteur vide.
 
 **La résolution ne consulte jamais `hass.states`** : une entité inscrite au
 registre mais pas encore chargée doit tomber en « indisponible », pas en
@@ -165,8 +177,9 @@ une absence tant que ses attributs sont publiés.
 `src/core/base-card.ts` (`IdfBaseCard`) porte tout ce qui est commun :
 validation de `setConfig`, résolution, thème (`dark` par défaut, une valeur
 inconnue y retombe), en-tête et horloge, état déplié des messages,
-`shouldUpdate` (on ne repeint que si un capteur suivi, le registre, la
-configuration ou la minuterie a changé) et le **`try`/`catch` autour du
+`shouldUpdate` (on ne repeint que si un capteur suivi, le registre,
+`hass.locale`, `hass.config` — qui fixent le fuseau —, la configuration ou
+la minuterie a changé) et le **`try`/`catch` autour du
 rendu** : Lit laisse la racine d'ombre vide quand `render` lève, et une carte
 disparaîtrait sans un mot. Ne le retirez pas.
 
@@ -178,8 +191,10 @@ Une carte (`src/cards/<nom>.ts`) ne fournit que `defaults()`, éventuellement
 
 ### Le temps
 
-Le compte à rebours dépend de `Date.now()` : le socle pose une minuterie de
-**15 s** (`TICK_MS`) et repeint au retour d'un onglet masqué. **Pas de
+Le compte à rebours dépend de `Date.now()` : le socle pose une minuterie
+**calée sur le changement de minute** (un `setTimeout` jusqu'à la minute
+suivante, puis un intervalle de **15 s**, `TICK_MS`) et repeint au retour
+d'un onglet masqué. **Pas de
 `setInterval` dans une carte** (une garde le vérifie).
 
 `hass.locale.time_zone` vaut `'local'` ou `'server'`, jamais un identifiant
@@ -188,8 +203,18 @@ résultat avant de le donner à `Intl`.
 
 Règles d'affichage (`timeLabel`) : un statut (`cancelled`, `departed`,
 `missed`, `notExpected`) remplace l'horaire ; « À quai » si `at_stop` ou
-`arrived` ; « À l'approche » à moins d'une minute ; minutes sous 60 min,
-heure au-delà ; italique atténué si `realtime` est faux.
+`arrived` ; « À l'approche » pour -1 ≤ m ≤ 0 ; minutes sous 60 min, heure
+au-delà ; italique atténué si `realtime` est faux, « À l'approche » compris.
+
+Un passage dépassé de plus d'une minute (m < -1, `isGone`) est **retiré** du
+tableau et de la tuile (`upcoming`) : l'intégration ne les purge qu'à son
+rafraîchissement. La tuile saute aussi les passages qui ne roulent pas
+(`isRunning` : supprimé, parti, manqué, non desservi), comme le capteur saute
+les supprimés.
+
+La carte trafic signale un arrêt `missing` ou `unavailable` en tête et ne
+conclut jamais « Trafic normal » ni « Aucun incident » à sa place. Sans
+attribut `lines`, elle reconstruit les lignes depuis `departures`.
 
 ### Le style IDFM
 
@@ -227,6 +252,18 @@ carte ne lit jamais `entity.attributes` directement.
   une justification en français.
 - **Le bundle ne doit jamais être vide** : `release.yml` vérifie qu'il existe
   et qu'il contient les trois balises.
+- **Le tag est la seule version.** `VERSION` (`src/index.ts`) vient de
+  `IDF_CARDS_VERSION`, injecté par `define` (`vite.config.ts`) depuis la
+  variable `CARDS_VERSION` ; hors publication il vaut `dev`. Le champ
+  `version` de `package.json` n'est lu par rien.
+- **Publier** : `git tag vX.Y.Z && git push origin vX.Y.Z` sur un commit de
+  `main`. `release.yml` refuse un tag hors de ce format, hors de `main`, ou
+  dont les vérifications exigées (`build`, `hacs`,
+  `Analyse (javascript-typescript)`, `Analyse (actions)`) ne sont pas
+  vertes ; le checkout ne garde pas le jeton (`persist-credentials: false`).
+- **Dependabot** : la fusion automatique n'est armée que si l'auteur de la
+  demande **et** l'acteur de l'évènement sont Dependabot, et jamais pour une
+  montée majeure.
 - Zéro dépendance d'exécution hors `lit`, empaquetée dans le bundle. `lit`
   reste en `dependencies` pour que `npm audit --omit=dev` la scanne.
 
