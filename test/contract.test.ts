@@ -173,7 +173,8 @@ describe('contrat d’attributs', () => {
     expect($(old, '.target')).toBeNull();
     const v1 = await mountCard('idf-mobilite-leave-card', { device_id: 'dev_chatelet' }, hass(V1));
     // Le T9 est trop juste, le bus est supprimé : le RER Z, à partir dans 2 min.
-    expect($(v1, '.count')?.textContent?.trim()).toBe('Partir dans 2 min, il est temps de partir');
+    expect($(v1, '.count')?.textContent?.trim()).toBe('Partir dans 2 min');
+    expect($(v1, '.lv-alert')?.textContent?.trim()).toBe('Il est temps de partir');
     expect($(v1, '.target.urgent')).not.toBeNull();
     expect($(v1, '.advised')?.textContent?.trim()).toBe('Heure de départ conseillée : 10:02');
     expect($(v1, '.lv-walk')?.textContent?.trim()).toBe('7 min à pied (550 m)');

@@ -401,4 +401,33 @@ describe('carte info trafic réseau', () => {
     const el = await mountCard(TAG, { theme: 'neon' }, hass());
     expect($(el, 'ha-card')?.classList.contains('theme-dark')).toBe(true);
   });
+
+  it('les rangées de chaque groupe forment une liste', async () => {
+    const el = await mountCard(TAG, {}, hass([msg(['t3a'])]));
+    expect(labels(el)).toEqual(['14', 'B', 'T3a', '1001']);
+    expect($$(el, 'ul.rows[role="list"]')).toHaveLength($$(el, '.mode-head').length);
+    expect($$(el, 'ul.rows[role="list"] > li > .tl')).toHaveLength(4);
+  });
+
+  it('titres sans saut de niveau : h3 sous le titre de la carte, h2 sans titre', async () => {
+    const strike = msg([], { id: 'greve', scope: 'network' });
+    const titled = await mountCard(TAG, {}, hass([strike]));
+    expect($(titled, 'h2.title')?.textContent).toBe('Info trafic');
+    expect($(titled, 'h3.net-head')).not.toBeNull();
+    const groups = $$(titled, 'h3.mode-head').map((h) => h.textContent);
+    expect(groups.length).toBeGreaterThan(0);
+    const bare = await mountCard(TAG, { title: '' }, hass([strike]));
+    expect($(bare, '.title')).toBeNull();
+    expect($$(bare, 'h3')).toHaveLength(0);
+    expect($(bare, 'h2.net-head')?.textContent).toBe('Sur tout le réseau');
+    expect($$(bare, 'h2.mode-head').map((h) => h.textContent)).toEqual(groups);
+  });
+
+  it('l’éditeur explique que le champ d’arrêts est facultatif', () => {
+    const form = IdfMobiliteNetworkCard.getConfigForm();
+    expect(form.computeHelper({ name: 'device_id' })).toBe(
+      "Vide : tous les arrêts de l'intégration."
+    );
+    expect(form.computeHelper({ name: 'title' })).toBeUndefined();
+  });
 });

@@ -144,6 +144,8 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
         gap: 8px;
       }
       .cs-name {
+        margin: 0;
+        font-size: 1em;
         font-weight: 700;
       }
       .lvl {
@@ -154,20 +156,29 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
         font-size: 0.9em;
         flex: none;
       }
+      /*
+       * Une échelle neutre, pas une alerte : la même teinte d information,
+       * pleine (chaud), à moitié pleine (tiède) ou vide (froid) ; un cercle
+       * gris pour la pause. Le niveau est toujours écrit à côté.
+       */
       .lvl .dot {
+        box-sizing: border-box;
         width: 10px;
         height: 10px;
         border-radius: 50%;
-        background: var(--idf-muted);
+        border: 2px solid var(--idf-muted);
+        background: transparent;
+      }
+      .lvl.hot .dot,
+      .lvl.warm .dot,
+      .lvl.cold .dot {
+        border-color: var(--idf-info);
       }
       .lvl.hot .dot {
-        background: var(--idf-stop);
+        background: var(--idf-info);
       }
       .lvl.warm .dot {
-        background: var(--idf-warn);
-      }
-      .lvl.cold .dot {
-        background: var(--idf-info);
+        background: linear-gradient(to top, var(--idf-info) 50%, transparent 50%);
       }
       ul.facts {
         list-style: none;
@@ -211,8 +222,12 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
         font-weight: 700;
         font-variant-numeric: tabular-nums;
       }
+      /* Le contour dessine la piste : son fond seul se confond avec celui de la carte. */
       .gauge {
         grid-column: 1 / -1;
+        border: 1px solid var(--idf-muted);
+        border-radius: 4px;
+        padding: 1px;
       }
       .gauge svg {
         display: block;
@@ -319,7 +334,7 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
     const c = s.data.collect;
     if (!c) {
       return html`<div class="cs">
-        <div class="cs-head"><span class="cs-name">${s.name}</span></div>
+        <div class="cs-head"><h3 class="cs-name">${s.name}</h3></div>
         <p class="cs-note">${t('collect.no_collect')}</p>
       </div>`;
     }
@@ -341,7 +356,7 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
     const next = c.nextPoll ? formatClock(c.nextPoll, ctx.timeZone) : '';
     return html`<div class="cs">
       <div class="cs-head">
-        <span class="cs-name">${s.name}</span>
+        <h3 class="cs-name">${s.name}</h3>
         ${
           c.interest
             ? html`<span class="lvl ${c.interest}"
