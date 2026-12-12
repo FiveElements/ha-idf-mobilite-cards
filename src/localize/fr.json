@@ -128,7 +128,9 @@
       "switch": "Interrogation coupée",
       "idle": "Veille (personne n'est là)",
       "quota": "Quota PRIM tendu",
-      "manual": "Interrogation périodique désactivée"
+      "manual": "Interrogation périodique désactivée",
+      "sync": "Synchronisation active",
+      "sync_off": "Synchronisation désactivée"
     },
     "reason_other": "Autre raison",
     "interval_min": "relevé toutes les {n} min",
@@ -145,6 +147,14 @@
     "age_min": "il y a {n} min",
     "age_h": "il y a {n} h",
     "next_poll": "prochain relevé à {time}",
+    "sync": {
+      "off": "Synchronisation : désactivée",
+      "on": "Synchronisation : permanente",
+      "until": "Synchronisation : jusqu'à {time}",
+      "until_day": "Synchronisation : jusqu'au {day} à {time}",
+      "expired": "Synchronisation : expirée",
+      "timed": "Synchronisation : pour une durée"
+    },
     "manual": "Interrogation automatique désactivée : l'arrêt n'est relevé qu'à la demande.",
     "no_collect": "Données de collecte non disponibles : mettez l'intégration à jour (v0.4.0 ou plus)",
     "quota_title": "Quota PRIM du jour",

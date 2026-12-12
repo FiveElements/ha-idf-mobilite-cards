@@ -159,6 +159,7 @@ absentes (intégration v0.1), la carte retombe sur sa propre logique.
 | `messages[].category`, `scope` | `trafficStatus`, `messageList` | effet `NO_SERVICE` et sévérité |
 | `polling` | `stateNotices` (socle) | interrogation supposée active |
 | `interest`, `interest_reason`, `poll_interval`, `freshness`, `data_age`, `next_poll` (v0.4.0) | `collect` de `parseStop`, carte collecte | « Données de collecte non disponibles… » |
+| `sync_mode` (`off`, `on`, `timed`), `sync_until` (v0.5.0) | `collect.sync` de `parseStop`, `syncLabel` (`collect.ts`) | pas de ligne de synchronisation ; un mode inconnu est ignoré |
 
 `traffic_status` accepte nos clés (`ok`, `info`, `warn`, `stop`) et celles
 du capteur « État du trafic » de l'intégration (`normal`, `disrupted`…),

@@ -125,6 +125,61 @@ describe('carte collecte et quota', () => {
     expect($(el, '.problem')).toBeNull();
   });
 
+  it('synchronisation désactivée : une pause voulue, sobrement, sans alerte', async () => {
+    const el = await mount(
+      hass(
+        collect({
+          interest: 'suspended',
+          interest_reason: 'sync_off',
+          poll_interval: null,
+          polling: false,
+          next_poll: null,
+          freshness: 'stale',
+          data_age: 7200,
+          last_update: '2026-12-12T07:00:00+00:00',
+          sync_mode: 'off',
+          sync_until: null,
+        })
+      )
+    );
+    expect($(el, '.lvl.suspended')?.textContent?.trim()).toBe('Niveau de collecte : Suspendu');
+    expect($(el, '.cs-note.sync')?.textContent).toBe('Synchronisation : désactivée');
+    // La ligne de synchronisation remplace la raison et l'intervalle, qui la répéteraient.
+    expect(facts(el)).toEqual(['Périmé, il y a 2 h']);
+    // Des données qui vieillissent sont attendues pendant une pause : pas d'alerte.
+    expect($(el, '.facts .age')?.classList.contains('stale')).toBe(false);
+    expect(text(el)).not.toContain('Interrogation suspendue');
+    expect($(el, '.problem')).toBeNull();
+  });
+
+  it.each([
+    ['on', null, 'Synchronisation : permanente'],
+    ['timed', '2026-12-12T11:30:00+00:00', "Synchronisation : jusqu'à 12:30"],
+    ['timed', '2026-12-13T08:00:00+00:00', "Synchronisation : jusqu'au 13/12 à 09:00"],
+    ['timed', '2026-12-12T08:00:00+00:00', 'Synchronisation : expirée'],
+    ['timed', '2026-12-12T09:00:00+00:00', 'Synchronisation : expirée'],
+    ['timed', null, 'Synchronisation : pour une durée'],
+  ])('synchronisation %s jusqu’à %s : « %s »', async (sync_mode, sync_until, label) => {
+    const el = await mount(hass(collect({ interest_reason: 'sync', sync_mode, sync_until })));
+    expect($(el, '.cs-note.sync')?.textContent).toBe(label);
+    expect(facts(el)).toEqual([
+      'Synchronisation active',
+      'relevé toutes les 1 min',
+      "À jour, il y a moins d'une minute",
+      'prochain relevé à 10:01',
+    ]);
+  });
+
+  it.each([
+    ['sans sync_mode', {}],
+    ['avec une valeur inconnue', { sync_mode: 'auto', sync_until: null }],
+  ])('%s, pas de ligne de synchronisation', async (_name, extra) => {
+    const el = await mount(hass(collect(extra)));
+    expect($(el, '.lvl.hot')).not.toBeNull();
+    expect(facts(el)).toHaveLength(4);
+    expect($(el, '.sync')).toBeNull();
+  });
+
   it.each([
     ['hot', 'Chaud'],
     ['warm', 'Tiède'],
@@ -387,6 +442,8 @@ describe('carte collecte : fonctions de libellé', () => {
   it('raison', () => {
     expect(reasonLabel('habit')).toBe('Habitude');
     expect(reasonLabel('quota')).toBe('Quota PRIM tendu');
+    expect(reasonLabel('sync')).toBe('Synchronisation active');
+    expect(reasonLabel('sync_off')).toBe('Synchronisation désactivée');
     expect(reasonLabel('constructor')).toBe('Autre raison');
     expect(reasonLabel('inconnue')).toBe('Autre raison');
   });
