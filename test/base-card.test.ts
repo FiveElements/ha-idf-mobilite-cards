@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TICK_MS, msToNextMinute } from '../src/core/base-card';
+import { LOADING_MS, TICK_MS, msToNextTick } from '../src/core/base-card';
 import { makeHass } from './fixtures/hass';
-import { dep, stopAttributes } from './fixtures/data';
+import { dep, msg, stopAttributes } from './fixtures/data';
 import { $, $$, click, mountCard, text } from './fixtures/mount';
 
 const A = 'sensor.arret_demo_prochain_depart';
@@ -47,12 +47,71 @@ describe('socle des cartes', () => {
     ).toThrow('« entities » doit être une liste');
   });
 
-  it('ne rend rien sans hass', async () => {
+  it('sans hass, rend une carte vide de la hauteur attendue', async () => {
     const el = document.createElement('idf-mobilite-board-card');
-    el.setConfig({ type: 'custom:idf-mobilite-board-card' });
+    el.setConfig({ type: 'custom:idf-mobilite-board-card', device_id: ['dev_chatelet'] });
     document.body.appendChild(el);
     await el.updateComplete;
-    expect($(el, 'ha-card')).toBeNull();
+    const card = $(el, 'ha-card');
+    expect(card?.classList.contains('skeleton')).toBe(true);
+    expect(card?.getAttribute('style')).toBe(`min-height: ${el.getCardSize() * 50}px`);
+    expect(card?.textContent?.trim()).toBe('');
+  });
+
+  it('déclare la langue française et ne rend pas de titre vide', async () => {
+    const el = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, hass());
+    expect($(el, 'ha-card')?.getAttribute('lang')).toBe('fr');
+    // Pas de titre par défaut, mais l'horloge : l'en-tête est là, sans <h2>.
+    expect($(el, '.clock-now')?.textContent).toBe('10:00');
+    expect($(el, 'h2')).toBeNull();
+    const titled = await mountCard(
+      'idf-mobilite-board-card',
+      { device_id: 'dev_chatelet', title: 'Départs' },
+      hass()
+    );
+    expect($(titled, 'h2.title')?.textContent).toBe('Départs');
+  });
+
+  it('annonce l’état du trafic de chaque arrêt, jamais les horaires', async () => {
+    const h = hass({ departures: [dep('m14', 5)] });
+    const el = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, h);
+    const live = $(el, '[aria-live="polite"]');
+    expect(live?.textContent).toBe('Châtelet - Les Halles : Trafic normal');
+    el.hass = {
+      ...h,
+      states: {
+        ...h.states,
+        [A]: {
+          ...h.states[A]!,
+          attributes: stopAttributes({ departures: [dep('m14', 4)], messages: [msg(['m14'])] }),
+        },
+      },
+    };
+    await el.updateComplete;
+    expect(live?.textContent).toBe('Châtelet - Les Halles : Trafic perturbé');
+    expect(live?.textContent).not.toContain('min');
+  });
+
+  it('« Chargement… » la première minute pour un capteur pas encore chargé', async () => {
+    const h = makeHass([{ entity_id: A, device: 'dev_chatelet', unloaded: true }]);
+    const el = await mountCard('idf-mobilite-next-card', { device_id: 'dev_chatelet' }, h, {
+      timers: true,
+    });
+    expect(text(el)).toContain('Chargement…');
+    expect(text(el)).not.toContain('indisponibles');
+    vi.advanceTimersByTime(LOADING_MS);
+    await el.updateComplete;
+    expect(text(el)).toContain('Données PRIM indisponibles');
+  });
+
+  it('prévient une fois en console d’un contrat plus récent, et rend quand même', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = hass({ contract_version: 2, departures: [dep('m14', 5)] });
+    const el = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, h);
+    await mountCard('idf-mobilite-next-card', { device_id: 'dev_chatelet' }, h);
+    expect($$(el, '.row')).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   it('affiche un message plutôt qu’une carte vide quand le rendu lève', async () => {
@@ -93,7 +152,7 @@ describe('socle des cartes', () => {
     el.hass = next;
     await el.updateComplete;
     expect(render).toHaveBeenCalled();
-    expect($(el, '.time')?.textContent).toContain('9');
+    expect($(el, '.time')?.textContent).toBe('9min');
   });
 
   it('repeint quand le registre change', async () => {
@@ -117,20 +176,41 @@ describe('socle des cartes', () => {
     const el = await mountCard('idf-mobilite-next-card', { device_id: 'dev_chatelet' }, h, {
       timers: true,
     });
-    expect($(el, '.time')?.textContent).toContain('5');
-    // NOW tombe pile sur une minute : le premier délai dure une minute
-    // entière, puis l'intervalle de 15 s prend le relais.
-    vi.advanceTimersByTime(60_000 + TICK_MS * 4); // deux minutes
+    expect($(el, '.time')?.textContent).toBe('5min');
+    // Un tour tous les quarts de minute, recalé sur l'heure murale à chaque tour.
+    vi.advanceTimersByTime(TICK_MS * 8); // deux minutes
     await el.updateComplete;
-    expect($(el, '.time')?.textContent).toContain('3');
+    expect($(el, '.time')?.textContent).toBe('3min');
     expect(vi.getTimerCount()).toBe(1);
     el.remove();
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('msToNextMinute mène au prochain changement de minute', () => {
-    expect(msToNextMinute(Date.UTC(2026, 11, 12, 9, 0, 45))).toBe(15_000);
-    expect(msToNextMinute(Date.UTC(2026, 11, 12, 9, 0, 0))).toBe(60_000);
+  it('msToNextTick mène au prochain quart de minute de l’heure murale', () => {
+    expect(msToNextTick(Date.UTC(2026, 11, 12, 9, 0, 45))).toBe(15_000);
+    expect(msToNextTick(Date.UTC(2026, 11, 12, 9, 0, 50))).toBe(10_000);
+    expect(msToNextTick(Date.UTC(2026, 11, 12, 9, 0, 7, 500))).toBe(7_500);
+  });
+
+  it('se recale sur l’heure murale après un saut d’horloge (veille)', async () => {
+    const el = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, hass(), {
+      timers: true,
+    });
+    // À 10:00:00, la minuterie vise 10:00:15. L'horloge murale saute de 40 s
+    // (sortie de veille) avant qu'elle ne tombe : le tour tombe à 10:00:55
+    // au mur, et le suivant doit viser 10:01:00 pile. Un intervalle fixe
+    // aurait visé 10:01:10, et l'horloge aurait retardé de 10 s.
+    vi.setSystemTime(Date.now() + 40_000);
+    vi.advanceTimersByTime(TICK_MS);
+    await el.updateComplete;
+    expect($(el, '.clock-now')?.textContent).toBe('10:00');
+    vi.advanceTimersByTime(4_999);
+    await el.updateComplete;
+    expect($(el, '.clock-now')?.textContent).toBe('10:00');
+    vi.advanceTimersByTime(1);
+    await el.updateComplete;
+    expect($(el, '.clock-now')?.textContent).toBe('10:01');
+    expect(vi.getTimerCount()).toBe(1);
   });
 
   it('l’horloge change à la minute pile, pas jusqu’à 15 s plus tard', async () => {
@@ -177,7 +257,26 @@ describe('socle des cartes', () => {
     vi.setSystemTime(Date.now() + 3 * 60_000);
     document.dispatchEvent(new Event('visibilitychange'));
     await el.updateComplete;
-    expect($(el, '.time')?.textContent).toContain('2');
+    expect($(el, '.time')?.textContent).toBe('2min');
+  });
+
+  it('ne repeint pas quand l’onglet devient masqué', async () => {
+    const el = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({ departures: [dep('m14', 5)] })
+    );
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- render est protégé : l'espionner demande de le nommer hors du type, seul moyen de vérifier qu'un repeint n'a PAS eu lieu.
+    const render = vi.spyOn(el as unknown as { render(): unknown }, 'render');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await el.updateComplete;
+    expect(render).not.toHaveBeenCalled();
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await el.updateComplete;
+    expect(render).toHaveBeenCalledTimes(1);
+    visibility.mockRestore();
   });
 
   it('rendu robuste quand les attributs manquent ou sont de travers', async () => {

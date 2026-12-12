@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { IdfMobiliteNextCard } from '../../src/cards/next';
 import { makeHass } from '../fixtures/hass';
-import { dep, msg, stopAttributes } from '../fixtures/data';
+import { dep, inMinutes, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, mountCard, text } from '../fixtures/mount';
 
 const A = 'sensor.arret_demo_prochain_depart';
@@ -21,14 +21,28 @@ describe('tuile prochain passage', () => {
   it('affiche les count premiers passages, avec le pictogramme du premier', async () => {
     const el = await mountCard(
       'idf-mobilite-next-card',
-      { device_id: 'dev_chatelet' },
+      { device_id: 'dev_chatelet', line: 'T3a' },
       hass({ departures: DEPS })
     );
     expect($(el, '.name')?.textContent).toBe('Châtelet - Les Halles');
     expect($$(el, '.nrow')).toHaveLength(2);
-    expect($(el, '.lp.tram')?.textContent?.trim()).toBe('T3a');
-    expect($(el, '.mp.tram')?.textContent).toBe('T');
+    expect($(el, '.top .lp.tram')?.textContent?.trim()).toBe('T3a');
+    expect($(el, '.top .mp.tram')?.textContent).toBe('T');
+    // Une seule ligne : pas de pictogramme répété par rangée.
+    expect($(el, '.nrow .picto')).toBeNull();
     expect($(el, '.alert')).toBeNull();
+  });
+
+  it('chaque rangée porte son pictogramme quand les lignes diffèrent', async () => {
+    const el = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({ departures: DEPS })
+    );
+    const rows = $$(el, '.nrow');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.querySelector('.picto')?.getAttribute('aria-label')).toBe('Tramway ligne T3a');
+    expect(rows[1]?.querySelector('.picto')?.getAttribute('aria-label')).toBe('Métro ligne 14');
   });
 
   it('filtre par ligne et par destination', async () => {
@@ -52,12 +66,23 @@ describe('tuile prochain passage', () => {
   });
 
   it('alerte sur la ligne du premier passage seulement', async () => {
+    const theoretical = DEPS.map((d) => ({ ...d, realtime: false }));
     const el = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({ departures: theoretical, messages: [msg(['t3a'], { effect: 'NO_SERVICE' })] })
+    );
+    const alert = $(el, '.alert.stop');
+    expect(alert?.getAttribute('title')).toBe('Trafic interrompu');
+    expect(alert?.getAttribute('role')).toBe('img');
+    expect(alert?.getAttribute('aria-label')).toBe('Trafic interrompu');
+    // Un tram suivi en temps réel roule encore : interruption partielle.
+    const partial = await mountCard(
       'idf-mobilite-next-card',
       { device_id: 'dev_chatelet' },
       hass({ departures: DEPS, messages: [msg(['t3a'], { effect: 'NO_SERVICE' })] })
     );
-    expect($(el, '.alert.stop')?.getAttribute('title')).toBe('Trafic interrompu');
+    expect($(partial, '.alert.warn')?.getAttribute('title')).toBe('Interruption partielle');
     const other = await mountCard(
       'idf-mobilite-next-card',
       { device_id: 'dev_chatelet', line: '14' },
@@ -143,5 +168,86 @@ describe('tuile prochain passage', () => {
     expect(IdfMobiliteNextCard.getConfigForm().schema[0]).toMatchObject({
       selector: { device: { filter: { integration: 'idf_mobilite' }, multiple: false } },
     });
+  });
+
+  it('« Partir dans » sous les rangées, masqué par show_leave: false', async () => {
+    const attrs = {
+      walk: { minutes: 7, distance_m: 550 },
+      departures: [
+        dep('t3a', 3, { leave_at: inMinutes(-5) }),
+        dep('t3a', 14, { leave_at: inMinutes(4) }),
+      ],
+    };
+    const el = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass(attrs)
+    );
+    expect($(el, '.tile > .leave')?.textContent?.trim()).toBe('Partir dans 4 min');
+    const off = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet', show_leave: false },
+      hass(attrs)
+    );
+    expect($(off, '.leave')).toBeNull();
+    expect($$(off, '.nrow')).toHaveLength(2);
+    const none = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({ departures: DEPS })
+    );
+    expect($(none, '.leave')).toBeNull();
+    expect($(none, '.nrow')).not.toBeNull();
+  });
+
+  it('« Partez maintenant » à l’heure dite', async () => {
+    const el = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({ departures: [dep('t3a', 9, { leave_at: inMinutes(0) })] })
+    );
+    expect($(el, '.leave.now')?.textContent?.trim()).toBe('Partez maintenant');
+  });
+
+  it('interrogation suspendue et horaires non actualisés', async () => {
+    const off = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({ polling: false, departures: [] })
+    );
+    expect(text(off)).toContain('Interrogation suspendue');
+    expect(text(off)).not.toContain('Aucun passage prévu');
+    const stale = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({
+        errors: ['STIF:StopPoint:Q:00000:: PrimError'],
+        departures: [dep('t3a', 5)],
+      })
+    );
+    expect($(stale, '.empty.stale')).not.toBeNull();
+    expect($(stale, '.time')?.classList.contains('theoretical')).toBe(true);
+  });
+
+  it('suit la décision running de l’intégration', async () => {
+    const el = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({
+        departures: [
+          dep('t3a', 2, { running: false, destination: 'Sans montée' }),
+          dep('m14', 4, { destination: 'Olympiades' }),
+        ],
+      })
+    );
+    expect($$(el, '.nrow')).toHaveLength(1);
+    expect($(el, '.nrow .dest')?.textContent).toBe('Olympiades');
+  });
+
+  it('le formulaire annonce les valeurs par défaut de la tuile', () => {
+    const fields = IdfMobiliteNextCard.getConfigForm().schema.flatMap((s) => s.schema ?? [s]);
+    expect(fields.find((f) => f.name === 'count')?.default).toBe(2);
+    expect(fields.find((f) => f.name === 'show_leave')?.default).toBe(true);
+    expect(fields.find((f) => f.name === 'theme')?.default).toBe('dark');
   });
 });

@@ -4,6 +4,7 @@ import {
   formatClock,
   isGone,
   isRunning,
+  leaveLabel,
   minutesUntil,
   resolveTimeZone,
   timeLabel,
@@ -15,6 +16,13 @@ const TZ = 'Europe/Paris';
 const goneAt = (minutes: number, extra: Record<string, unknown> = {}) =>
   isGone(parseDeparture(dep('m14', minutes, extra)), NOW);
 const label = (raw: Record<string, unknown>) => timeLabel(parseDeparture(raw), NOW, TZ);
+const at = (leaveIn: number | null, extra: Record<string, unknown> = {}) =>
+  leaveLabel(
+    parseDeparture(
+      dep('m14', 15, { leave_at: leaveIn === null ? null : inMinutes(leaveIn), ...extra })
+    ),
+    NOW
+  );
 
 describe('fuseau horaire', () => {
   it("'server' prend le fuseau de l'instance", () => {
@@ -107,6 +115,20 @@ describe('formats de temps', () => {
     expect(isRunning(parseDeparture(dep('m14', 5)))).toBe(true);
   });
 
+  it('isRunning : la décision de l’intégration (running) prime sur le statut', () => {
+    expect(isRunning(parseDeparture(dep('m14', 5, { running: false })))).toBe(false);
+    expect(isRunning(parseDeparture(dep('m14', 5, { status: 'cancelled', running: true })))).toBe(
+      true
+    );
+  });
+
+  it('un passage que l’intégration dit non pris ne s’affiche pas comme un départ', () => {
+    expect(label(dep('m14', 5, { running: false }))).toMatchObject({
+      kind: 'status',
+      text: 'Non desservi',
+    });
+  });
+
   it('un statut remplace l’horaire', () => {
     expect(label(dep('t3a', 5, { status: 'cancelled' }))).toMatchObject({
       kind: 'status',
@@ -129,5 +151,24 @@ describe('formats de temps', () => {
     expect(delayOf({ ...late, status: 'cancelled' }, TZ)).toBeUndefined();
     expect(delayOf({ ...late, aimed: null }, TZ)).toBeUndefined();
     expect(delayOf({ ...late, aimed: 'n/a' }, TZ)).toBeUndefined();
+  });
+
+  it('pas de pastille de retard à côté d’un passage qu’on ne prend plus, ni à quai', () => {
+    const late = parseDeparture(dep('rerB', 8, { delay: 3, aimed: '2026-12-12T09:05:00Z' }));
+    for (const status of ['departed', 'missed', 'notExpected', 'arrived']) {
+      expect(delayOf({ ...late, status }, TZ), status).toBeUndefined();
+    }
+    expect(delayOf({ ...late, at_stop: true }, TZ)).toBeUndefined();
+    expect(delayOf({ ...late, running: false }, TZ)).toBeUndefined();
+  });
+
+  it('leaveLabel : partir dans N min, maintenant, ou trop juste', () => {
+    expect(at(6)).toEqual({ kind: 'in', minutes: 6 });
+    expect(at(0)).toEqual({ kind: 'now', minutes: 0 });
+    expect(at(-1)).toEqual({ kind: 'now', minutes: 0 });
+    expect(at(-3)).toEqual({ kind: 'late', minutes: -3 });
+    expect(at(null)).toBeUndefined();
+    expect(at(6, { status: 'cancelled' })).toBeUndefined();
+    expect(at(6, { leave_at: 'n/a' })).toBeUndefined();
   });
 });

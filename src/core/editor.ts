@@ -31,8 +31,10 @@ export const deviceField = (multiple: boolean): HaFormSchema => ({
   selector: { device: { filter: { integration: PLATFORM }, multiple } },
 });
 
+/** Le style ; absent, la carte prend l'écran en station (`dark`, voir `IdfBaseCard.theme`). */
 export const themeField: HaFormSchema = {
   name: 'theme',
+  default: 'dark',
   selector: {
     select: {
       mode: 'dropdown',
@@ -42,12 +44,36 @@ export const themeField: HaFormSchema = {
 };
 
 export const textField = (name: string): HaFormSchema => ({ name, selector: { text: {} } });
-export const boolField = (name: string): HaFormSchema => ({ name, selector: { boolean: {} } });
-export const numberField = (name: string, min: number, max: number): HaFormSchema => ({
+// `fallback` est la valeur par défaut de la carte (`defaults()`), passée ici
+// pour que l'éditeur montre ce que la carte applique réellement.
+export const boolField = (name: string, fallback: boolean): HaFormSchema => ({
   name,
+  default: fallback,
+  selector: { boolean: {} },
+});
+export const numberField = (
+  name: string,
+  min: number,
+  max: number,
+  fallback: number
+): HaFormSchema => ({
+  name,
+  default: fallback,
   selector: { number: { min, max, mode: 'box' } },
 });
 export const grid = (schema: HaFormSchema[]): HaFormSchema => ({ name: '', type: 'grid', schema });
+
+/**
+ * Le contrôle de l'éditeur des cartes à plusieurs arrêts : le sélecteur
+ * d'appareils multiple lève une `TypeError` sur une chaîne et le champ
+ * disparaît sans un mot. L'éditeur passe en YAML avec ce message ; la carte,
+ * elle, accepte la chaîne.
+ */
+export const assertDeviceList = (config: Record<string, unknown>): void => {
+  if (config.device_id !== undefined && !Array.isArray(config.device_id)) {
+    throw new Error(t('editor.device_list'));
+  }
+};
 
 /** Libellé d'un champ ; le nom du champ lui-même si le catalogue n'en a pas. */
 export const computeLabel = (s: HaFormSchema): string => {
@@ -65,10 +91,5 @@ export const computeHelper = (s: HaFormSchema): string | undefined => {
 
 export const configForm = (
   schema: HaFormSchema[],
-  assertConfig?: (config: Record<string, unknown>) => void
-): ConfigForm => ({
-  schema,
-  computeLabel,
-  computeHelper,
-  ...(assertConfig ? { assertConfig } : {}),
-});
+  assertConfig: (config: Record<string, unknown>) => void
+): ConfigForm => ({ schema, computeLabel, computeHelper, assertConfig });

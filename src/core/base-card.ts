@@ -8,18 +8,34 @@ import {
 } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { t } from '../localize';
+import { isStale } from './departures';
 import type { HomeAssistant } from './ha-types';
 import { resolveStops } from './resolve';
 import { formatClock, resolveTimeZone } from './time';
-import { THEMES, type IdfCardConfig, type RenderCtx, type StopView, type Theme } from './types';
-import { notice } from './ui/parts';
+import { stopStatus } from './traffic';
+import {
+  THEMES,
+  type IdfCardConfig,
+  type RenderCtx,
+  type StopData,
+  type StopView,
+  type Theme,
+} from './types';
+import { notice, updateClock } from './ui/parts';
 import { baseStyles } from './ui/styles';
 
 /** Période de rafraîchissement du compte à rebours, côté navigateur. */
 export const TICK_MS = 15_000;
 
-/** Millisecondes jusqu'au prochain changement de minute (une minute pile si on y est). */
-export const msToNextMinute = (now: number): number => 60_000 - (now % 60_000);
+/** Millisecondes jusqu'au prochain quart de minute (un quart entier si on y est). */
+export const msToNextTick = (now: number): number => TICK_MS - (now % TICK_MS);
+
+/** Durée pendant laquelle un capteur indisponible est dit « en chargement ». */
+export const LOADING_MS = 60_000;
+
+/** La version du contrat d'attributs que ces cartes connaissent. */
+export const CONTRACT_VERSION = 1;
+let contractWarned = false;
 
 export interface GridOptions {
   columns: number;
@@ -48,9 +64,14 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
   // option : une section dépliée écrite dans le YAML le resterait pour tous.
   @state() private expanded: ReadonlySet<string> = new Set();
 
-  private alignTimer: ReturnType<typeof setTimeout> | undefined;
-  private tickTimer: ReturnType<typeof setInterval> | undefined;
+  private tickTimer: ReturnType<typeof setTimeout> | undefined;
   private resolvedIds: string[] = [];
+  // Instant du premier rendu avec `hass` : la première minute, un capteur
+  // pas encore chargé est « en chargement », pas « indisponible ».
+  private since: number | undefined;
+  // Le fuseau ne dépend que de `hass.locale` et `hass.config`, qui ne
+  // changent presque jamais : inutile de reconstruire trois `Intl` par rendu.
+  private zone: { locale: unknown; config: unknown; value: string } | undefined;
 
   /** Options par défaut de la carte, fusionnées sous la configuration. */
   protected abstract defaults(): Partial<C>;
@@ -67,28 +88,27 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
     if (document.visibilityState === 'visible') this.tick++;
   };
 
+  // La minuterie vise toujours le prochain quart de minute de l'heure
+  // MURALE, recalculé à chaque tour : un intervalle fixe suit une horloge
+  // interne du navigateur qui se décale après une mise en veille ou une
+  // correction d'heure, et l'horloge d'en-tête retarderait jusqu'à 15 s.
+  private readonly schedule = (): void => {
+    this.tickTimer = setTimeout(() => {
+      this.tick++;
+      this.schedule();
+    }, msToNextTick(Date.now()));
+  };
+
   override connectedCallback(): void {
     super.connectedCallback();
-    // La minuterie est calée sur le changement de minute : posée au hasard,
-    // l'horloge d'en-tête et les comptes à rebours retarderaient jusqu'à
-    // 15 s. Un premier délai mène à la minute suivante, puis l'intervalle
-    // tombe à :00, :15, :30 et :45.
-    this.alignTimer = setTimeout(() => {
-      this.alignTimer = undefined;
-      this.tick++;
-      this.tickTimer = setInterval(() => {
-        this.tick++;
-      }, TICK_MS);
-    }, msToNextMinute(Date.now()));
+    this.schedule();
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.tick++;
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    if (this.alignTimer !== undefined) clearTimeout(this.alignTimer);
-    if (this.tickTimer !== undefined) clearInterval(this.tickTimer);
-    this.alignTimer = undefined;
+    if (this.tickTimer !== undefined) clearTimeout(this.tickTimer);
     this.tickTimer = undefined;
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
   }
@@ -131,10 +151,9 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
     const old = changed.get('hass');
     const hass = this.hass;
     if (!hass || !old) return true;
-    const before = old;
-    if (before.entities !== hass.entities || before.devices !== hass.devices) return true;
-    if (before.locale !== hass.locale || before.config !== hass.config) return true;
-    return this.resolvedIds.some((id) => before.states[id] !== hass.states[id]);
+    if (old.entities !== hass.entities || old.devices !== hass.devices) return true;
+    if (old.locale !== hass.locale || old.config !== hass.config) return true;
+    return this.resolvedIds.some((id) => old.states[id] !== hass.states[id]);
   }
 
   private readonly toggle = (key: string): void => {
@@ -144,17 +163,78 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
     this.expanded = next;
   };
 
+  private timeZone(hass: HomeAssistant): string {
+    const z = this.zone;
+    if (z && z.locale === hass.locale && z.config === hass.config) return z.value;
+    const value = resolveTimeZone(hass);
+    this.zone = { locale: hass.locale, config: hass.config, value };
+    return value;
+  }
+
+  /**
+   * Les bandeaux d'état d'un arrêt, communs aux cartes : interrogation
+   * suspendue (contrat v1, `polling`), puis horaires non actualisés (un quai
+   * en échec, ou un relevé trop ancien). Le texte brut des erreurs n'est
+   * jamais affiché.
+   */
+  protected stateNotices(data: StopData, ctx: RenderCtx<C>): TemplateResult[] {
+    const out: TemplateResult[] = [];
+    if (!data.polling) out.push(notice(t('common.polling_off'), 'state'));
+    else if (isStale(data, ctx.now)) {
+      const time = updateClock(data.lastUpdate, ctx.timeZone);
+      out.push(
+        notice(time ? t('common.stale', { time }) : t('common.stale_no_time'), 'state stale')
+      );
+    }
+    return out;
+  }
+
+  /**
+   * Ce que la zone d'annonce lit : l'état du trafic de chaque arrêt. Le texte
+   * ne change que si un état change, et seul un changement est annoncé ;
+   * jamais les horaires, qui changent toutes les minutes.
+   */
+  private announcement(stops: StopView[], loading: boolean): string {
+    return stops
+      .flatMap((s) => {
+        if (s.data) return [`${s.name} : ${stopStatus(s.data).label}`];
+        if (s.status === 'unavailable' && !(loading && s.pending))
+          return [`${s.name} : ${t('common.unavailable')}`];
+        return [];
+      })
+      .join('. ');
+  }
+
   protected override render(): TemplateResult | typeof nothing {
     const hass = this.hass;
     const config = this.config;
-    if (!hass || !config) return nothing;
-    const timeZone = resolveTimeZone(hass);
+    if (!config) return nothing;
+    if (!hass) {
+      // Une carte vide de la hauteur attendue, plutôt qu'une hauteur nulle
+      // puis un saut de la grille au premier `hass`.
+      return html`<ha-card
+        class="theme-${this.theme} skeleton"
+        lang="fr"
+        style="min-height: ${this.getCardSize() * 50}px"
+      ></ha-card>`;
+    }
     const now = Date.now();
+    this.since ??= now;
+    const loading = now - this.since < LOADING_MS;
+    const timeZone = this.timeZone(hass);
 
     let body: TemplateResult;
+    let live = '';
     try {
       const stops: StopView[] = resolveStops(hass, config);
       this.resolvedIds = stops.flatMap((s) => (s.entityId ? [s.entityId] : []));
+      if (!contractWarned && stops.some((s) => (s.data?.contractVersion ?? 0) > CONTRACT_VERSION)) {
+        contractWarned = true;
+        console.warn(
+          `[idf-mobilite-cards] l'intégration publie un contrat d'attributs plus récent que v${CONTRACT_VERSION} : mettez les cartes à jour.`
+        );
+      }
+      live = this.announcement(stops, loading);
       body =
         stops.length === 0
           ? notice(t('common.no_stop'))
@@ -163,6 +243,7 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
               config,
               now,
               timeZone,
+              loading,
               stops,
               isOpen: (key) => this.expanded.has(key),
               toggle: this.toggle,
@@ -178,16 +259,19 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
 
     const title = typeof config.title === 'string' ? config.title : this.defaultTitle();
     const clock = config.show_clock === true ? formatClock(now, timeZone) : '';
-    return html`<ha-card class="theme-${this.theme}">
+    // `lang` : le catalogue est en français ; sans lui, une interface
+    // anglaise ferait lire « Trafic perturbé » avec la phonétique anglaise.
+    return html`<ha-card class="theme-${this.theme}" lang="fr">
       ${
         title || clock
           ? html`<div class="header">
-              <h2 class="title">${title}</h2>
+              ${title ? html`<h2 class="title">${title}</h2>` : html`<span></span>`}
               ${clock ? html`<span class="clock-now">${clock}</span>` : nothing}
             </div>`
           : nothing
       }
       ${body}
+      <div class="sr-only" aria-live="polite">${live}</div>
     </ha-card>`;
   }
 }

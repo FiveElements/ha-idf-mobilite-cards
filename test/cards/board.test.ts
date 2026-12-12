@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { IdfMobiliteBoardCard } from '../../src/cards/board';
+import { BOARD_DEFAULTS, IdfMobiliteBoardCard } from '../../src/cards/board';
 import { makeHass, type EntitySpec } from '../fixtures/hass';
-import { dep, msg, stopAttributes } from '../fixtures/data';
+import { dep, inMinutes, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, click, mountCard, text } from '../fixtures/mount';
 
 const A = 'sensor.arret_demo_prochain_depart';
@@ -30,7 +30,7 @@ describe('carte tableau des départs', () => {
         dep('m14', 5, { destination: 'Olympiades' }),
       ],
     });
-    expect($(el, '.stop-head')?.textContent).toContain('Châtelet - Les Halles');
+    expect($(el, 'h3.stop-head')?.textContent).toContain('Châtelet - Les Halles');
     expect($(el, '.commune')?.textContent).toBe('Paris');
     expect($(el, '.clock-now')?.textContent).toBe('10:00');
     const rows = $$(el, '.row');
@@ -38,7 +38,10 @@ describe('carte tableau des départs', () => {
     expect(rows[0]?.textContent).toContain('Aéroport CDG 2');
     expect(rows[0]?.querySelectorAll('.time')).toHaveLength(2);
     expect(rows[0]?.querySelector('.mission')?.textContent).toBe('QIKI');
-    expect(rows[0]?.querySelector('.platform')?.textContent).toBe('2');
+    const platform = rows[0]?.querySelector('.platform');
+    expect(platform?.querySelector('small')?.textContent).toBe('Voie');
+    expect(platform?.querySelector('.sr-only')?.textContent).toBe('Voie ');
+    expect(platform?.lastChild?.textContent).toBe('2');
     expect(rows[0]?.querySelector('.mp.rer')?.textContent).toBe('RER');
     expect(rows[0]?.querySelector('.lp.rail')?.textContent?.trim()).toBe('B');
     expect(rows[1]?.querySelector('.lp.metro')).not.toBeNull();
@@ -120,7 +123,8 @@ describe('carte tableau des départs', () => {
     );
     expect($$(el, '.stop-head')).toHaveLength(1);
     expect($(el, '.stop-head span')?.textContent).toBe('Gare de Lyon');
-    expect(el.getCardSize()).toBe(6);
+    // En-tête, puis nom de l'arrêt et 8 rangées d'environ 40 px.
+    expect(el.getCardSize()).toBe(9);
   });
 
   it('dit quand aucun départ n’est prévu', async () => {
@@ -139,7 +143,10 @@ describe('carte tableau des départs', () => {
     // Régression : l'en-tête d'arrêt s'appelait « stop », comme l'état
     // « interrompu » du bandeau, qui héritait alors de sa mise en page flex.
     expect($(el, '.stop')).toBeNull();
-    expect(button?.textContent).toContain('1 perturbation en cours');
+    // Le bandeau nomme les lignes touchées plutôt que de compter les messages.
+    expect(button?.textContent).toContain('Perturbations sur');
+    expect($(el, '.banner-lines .lp')?.textContent?.trim()).toBe('T3a');
+    expect($(el, '.banner-lines .sr-only')?.textContent).toBe(' Tramway ligne T3a,');
     expect(button?.getAttribute('aria-expanded')).toBe('false');
     expect($(el, 'ul.messages')).toBeNull();
     await click(el, '.banner button');
@@ -201,7 +208,7 @@ describe('carte tableau des départs', () => {
     );
     expect($$(el, '.section')).toHaveLength(2);
     expect(text(el)).toContain('Gare de Lyon');
-    expect(el.getCardSize()).toBe(10);
+    expect(el.getCardSize()).toBe(17);
   });
 
   it('getStubConfig choisit le premier appareil d’arrêt, en liste', () => {
@@ -244,6 +251,169 @@ describe('carte tableau des départs', () => {
   it('getCardSize sans configuration et grille par défaut', () => {
     const el = document.createElement('idf-mobilite-board-card');
     expect(el.getCardSize()).toBe(3);
-    expect(el.getGridOptions()).toEqual({ columns: 12, min_columns: 4, rows: 'auto' });
+    expect(el.getGridOptions()).toEqual({ columns: 12, min_columns: 6, rows: 'auto' });
+  });
+
+  it('getCardSize suit max_departures et reste borné', () => {
+    const el = document.createElement('idf-mobilite-board-card');
+    el.setConfig({ type: 'x', device_id: ['a'], max_departures: 2 });
+    expect(el.getCardSize()).toBe(4);
+    el.setConfig({ type: 'x', device_id: ['a', 'b', 'c'], max_departures: 30 });
+    expect(el.getCardSize()).toBe(40);
+  });
+
+  it('chaque champ de l’éditeur annonce la valeur par défaut que la carte applique', () => {
+    const fields = IdfMobiliteBoardCard.getConfigForm().schema.flatMap((s) => s.schema ?? [s]);
+    const defaults: Record<string, unknown> = { ...BOARD_DEFAULTS, theme: 'dark' };
+    for (const f of fields) {
+      if (f.name in defaults) expect(f.default, f.name).toBe(defaults[f.name]);
+    }
+    expect(fields.filter((f) => f.default !== undefined)).toHaveLength(
+      Object.keys(defaults).length
+    );
+  });
+
+  it('l’éditeur visuel refuse un device_id en chaîne, la carte l’accepte', async () => {
+    const assertConfig = IdfMobiliteBoardCard.getConfigForm().assertConfig;
+    if (!assertConfig) throw new Error('assertConfig absent');
+    expect(() => assertConfig({ type: 'x', device_id: 'dev_chatelet' })).toThrow(
+      'écrivez « device_id » sous forme de liste'
+    );
+    expect(() => assertConfig({ type: 'x', device_id: ['dev_chatelet'] })).not.toThrow();
+    expect(() => assertConfig({ type: 'x' })).not.toThrow();
+    const el = await mountCard(
+      'idf-mobilite-board-card',
+      { device_id: 'dev_chatelet' },
+      makeHass([stop({ departures: [dep('m14', 2)] })])
+    );
+    expect($$(el, '.row')).toHaveLength(1);
+  });
+
+  it('cartouche Transilien : la lettre seule', async () => {
+    const el = await mount({
+      departures: [dep('transilien', 3, { line_label: 'Transilien P', destination: 'Gare Démo' })],
+    });
+    expect($(el, '.lp.rail')?.textContent?.trim()).toBe('P');
+    expect($(el, '.picto')?.getAttribute('aria-label')).toBe('Train ligne P');
+  });
+
+  it('signale un quai en échec et passe ses horaires en style non actualisé', async () => {
+    const QUAY = 'STIF:StopPoint:Q:900001:';
+    const el = await mount({
+      last_update: '2026-12-12T08:52:00+00:00',
+      errors: [`${QUAY}: PrimError`],
+      departures: [dep('m14', 4, { stop_ref: QUAY }), dep('t3a', 6)],
+    });
+    expect($(el, '.empty.stale')?.textContent).toBe('Données de 09:52 : mise à jour en échec');
+    const times = $$(el, '.time');
+    expect(times[0]?.classList.contains('theoretical')).toBe(true);
+    expect(times[0]?.getAttribute('title')).toBe('horaire non actualisé');
+    expect(times[1]?.classList.contains('theoretical')).toBe(false);
+    // Le texte brut de l'erreur ne s'affiche jamais.
+    expect(text(el)).not.toContain('PrimError');
+  });
+
+  it('signale un relevé trop ancien, et rien quand il est frais', async () => {
+    const old = await mount({
+      last_update: '2026-12-12T08:30:00+00:00',
+      departures: [dep('m14', 4)],
+    });
+    expect($(old, '.empty.stale')?.textContent).toContain('09:30');
+    const fresh = await mount({ departures: [dep('m14', 4)] });
+    expect($(fresh, '.empty.stale')).toBeNull();
+    expect($(fresh, '.row')).not.toBeNull();
+  });
+
+  it('« Interrogation suspendue » quand polling vaut false, sans « Aucun départ »', async () => {
+    const el = await mount({ polling: false, departures: [] });
+    expect(text(el)).toContain('Interrogation suspendue');
+    expect(text(el)).not.toContain('Aucun départ prévu');
+    const on = await mount({ polling: true, departures: [] });
+    expect(text(on)).toContain('Aucun départ prévu');
+    expect(text(on)).not.toContain('Interrogation suspendue');
+  });
+
+  it('pastille « Partir dans » et horaire trop juste atténué', async () => {
+    const el = await mount({
+      walk: { minutes: 7, distance_m: 550 },
+      departures: [
+        dep('m14', 3, { leave_at: inMinutes(-4) }),
+        dep('m14', 12, { leave_at: inMinutes(5) }),
+      ],
+    });
+    const chip = $(el, '.row .leave');
+    expect(chip?.getAttribute('title')).toBe('Partir dans 5 min');
+    expect(chip?.querySelector('.sr-only')?.textContent).toBe('Partir dans 5 min');
+    const cells = $$(el, '.row .tc');
+    expect(cells[0]?.classList.contains('late')).toBe(true);
+    expect(cells[1]?.classList.contains('late')).toBe(false);
+    expect($(el, '.walk')?.textContent).toBe('7 min à pied');
+
+    const off = await mount(
+      { walk: { minutes: 7 }, departures: [dep('m14', 12, { leave_at: inMinutes(5) })] },
+      { show_leave: false }
+    );
+    expect($(off, '.leave')).toBeNull();
+    expect($(off, '.walk')).toBeNull();
+    expect($(off, '.row')).not.toBeNull();
+  });
+
+  it('plafonne la liste dépliée et propose la suite', async () => {
+    const messages = Array.from({ length: 8 }, (_, i) => msg(['t3a'], { id: `m${i}` }));
+    const el = await mount({ departures: [dep('t3a', 4)], messages });
+    await click(el, '.banner button.toggle');
+    expect($$(el, 'ul.messages li')).toHaveLength(5);
+    expect($(el, 'button.more')?.textContent?.trim()).toBe('Afficher les 3 autres messages');
+    await click(el, 'button.more');
+    expect($$(el, 'ul.messages li')).toHaveLength(8);
+    expect($(el, 'button.more')).toBeNull();
+  });
+
+  it('bandeau : l’état publié par l’intégration prime', async () => {
+    const el = await mount({
+      departures: [dep('t3a', 4)],
+      messages: [msg(['t3a'], { severity: 'information' })],
+      traffic_status: 'stop',
+    });
+    expect($(el, '.banner.stop')).not.toBeNull();
+    expect($(el, '.banner button')?.textContent).toContain('Interruptions sur');
+  });
+
+  it('un ascenseur hors service ne fait pas un bandeau « perturbation »', async () => {
+    const el = await mount({
+      departures: [dep('t3a', 4)],
+      messages: [msg(['t3a'], { severity: 'information', effect: 'NO_SERVICE' })],
+    });
+    expect($(el, '.banner.info')).not.toBeNull();
+    expect($(el, '.banner button')?.textContent).toContain('Informations sur');
+  });
+
+  it('voie libellée « Quai » hors du ferré, et lisible à l’écran', async () => {
+    const el = await mount({ departures: [dep('bus', 4, { platform: 'A' })] });
+    expect($(el, '.platform small')?.textContent).toBe('Quai');
+  });
+
+  it('bandeau : compte les perturbations quand aucune ligne touchée n’est connue', async () => {
+    const el = await mount({
+      messages: [
+        msg(['t3a']),
+        msg(['t3a'], { id: 'b' }),
+        msg(['t3a'], { id: 'c', severity: 'information' }),
+      ],
+    });
+    expect($(el, '.banner button')?.textContent).toContain('2 perturbations en cours');
+    expect($(el, '.banner-lines')).toBeNull();
+  });
+
+  it('quai en échec sans heure de relevé lisible', async () => {
+    const el = await mount({ last_update: null, errors: ['STIF:StopPoint:Q:900001:: PrimError'] });
+    expect($(el, '.empty.stale')?.textContent).toBe(
+      'Mise à jour en échec : horaires non actualisés'
+    );
+  });
+
+  it('pastille « Partez » quand c’est l’heure', async () => {
+    const el = await mount({ departures: [dep('m14', 9, { leave_at: inMinutes(0) })] });
+    expect($(el, '.row .leave.now [aria-hidden="true"]:not(ha-icon)')?.textContent).toBe('Partez');
   });
 });

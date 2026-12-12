@@ -32,7 +32,9 @@ describe('carte état du trafic', () => {
     expect(labels).toEqual(['14', 'B', 'T3a', '1001']);
     expect(text(el)).toContain('État du trafic');
     expect($$(el, '.st.ok')).toHaveLength(4);
-    expect($(el, '.tl button')?.hasAttribute('disabled')).toBe(true);
+    // Sans message, rien à déplier : un bloc simple, pas un bouton désactivé.
+    expect($$(el, '.tl .static')).toHaveLength(4);
+    expect($(el, '.tl button')).toBeNull();
   });
 
   it('les quatre statuts', async () => {
@@ -41,6 +43,7 @@ describe('carte état du trafic', () => {
       { device_id: ['dev_chatelet', 'dev_gare_de_lyon'] },
       hass(
         [msg(['t3a'], { severity: 'information' }), msg(['bus'])],
+        // Aucun départ du RER B n'est suivi : l'interruption n'est pas démentie.
         [msg(['rerB'], { effect: 'NO_SERVICE' })]
       )
     );
@@ -60,6 +63,7 @@ describe('carte état du trafic', () => {
       hass([msg(['t3a'])])
     );
     const index = $$(el, '.tl button').findIndex((b) => b.textContent?.includes('Trafic perturbé'));
+    expect(index).toBe(0);
     expect($$(el, '.tl button')[index]?.getAttribute('aria-expanded')).toBe('false');
     await click(el, '.tl button', index);
     expect($$(el, '.tl button')[index]?.getAttribute('aria-expanded')).toBe('true');
@@ -169,5 +173,117 @@ describe('carte état du trafic', () => {
     expect(JSON.stringify(IdfMobiliteTrafficCard.getConfigForm().schema)).toContain(
       '"hide_normal"'
     );
+  });
+
+  it('« État inconnu » quand les messages d’une ligne n’ont pas pu être récupérés', async () => {
+    const h = makeHass([
+      {
+        entity_id: A,
+        device: 'dev_chatelet',
+        attributes: stopAttributes({
+          lines: [LINES.m14, LINES.t3a],
+          errors: [`${LINES.t3a.line_id}: PrimError`],
+        }),
+      },
+    ]);
+    const el = await mountCard('idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }, h);
+    expect($$(el, '.st').map((e) => e.textContent?.trim())).toEqual([
+      'Trafic normal',
+      'État inconnu',
+    ]);
+    // hide_normal ne masque pas une ligne dont l'état est inconnu.
+    const calm = await mountCard(
+      'idf-mobilite-traffic-card',
+      { device_id: ['dev_chatelet'], hide_normal: true },
+      h
+    );
+    expect($$(calm, '.st').map((e) => e.textContent?.trim())).toEqual(['État inconnu']);
+    expect(text(calm)).not.toContain('PrimError');
+  });
+
+  it('l’état publié par ligne (contrat v1) prime sur la déduction', async () => {
+    const h = makeHass([
+      {
+        entity_id: A,
+        device: 'dev_chatelet',
+        attributes: stopAttributes({
+          lines: [{ ...LINES.m14, traffic_status: 'warn' }],
+          messages: [msg(['m14'], { severity: 'information' })],
+        }),
+      },
+    ]);
+    const el = await mountCard('idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }, h);
+    expect($(el, '.st.warn')?.textContent?.trim()).toBe('Trafic perturbé');
+  });
+
+  it('signale un arrêt dont l’interrogation est suspendue', async () => {
+    const h = makeHass([
+      {
+        entity_id: A,
+        device: 'dev_chatelet',
+        attributes: stopAttributes({ polling: false, lines: [LINES.m14] }),
+      },
+    ]);
+    const el = await mountCard('idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }, h);
+    expect($(el, '.empty.state')?.textContent).toContain('interrogation suspendue');
+    expect($$(el, '.tl')).toHaveLength(1);
+  });
+
+  it('garde le nœud de chaque ligne quand la liste se décale (focus)', async () => {
+    const h = hass([msg(['t3a']), msg(['bus'])]);
+    const el = await mountCard(
+      'idf-mobilite-traffic-card',
+      { device_id: ['dev_chatelet'], hide_normal: true },
+      h
+    );
+    const busButton = $$(el, '.tl button').find((b) => b.textContent?.includes('1001'));
+    expect(busButton).toBeDefined();
+    // Le message du tram disparaît : la ligne de bus remonte d'un cran.
+    el.hass = hass([msg(['bus'])]);
+    await el.updateComplete;
+    const buttons = $$(el, '.tl button');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toBe(busButton);
+  });
+
+  it('getCardSize suit le nombre de lignes affichées', async () => {
+    const el = await mountCard(
+      'idf-mobilite-traffic-card',
+      { device_id: ['dev_chatelet', 'dev_gare_de_lyon'] },
+      hass()
+    );
+    expect(el.getCardSize()).toBe(1 + Math.ceil(4 * 0.8));
+    expect(document.createElement('idf-mobilite-traffic-card').getCardSize()).toBe(3);
+  });
+
+  it('l’éditeur refuse un device_id en chaîne et annonce hide_normal à faux', () => {
+    const form = IdfMobiliteTrafficCard.getConfigForm();
+    expect(() => form.assertConfig?.({ type: 'x', device_id: 'dev_chatelet' })).toThrow('liste');
+    const fields = form.schema.flatMap((s) => s.schema ?? [s]);
+    expect(fields.find((f) => f.name === 'hide_normal')?.default).toBe(false);
+  });
+
+  it('déplie au plus cinq messages par ligne, puis la suite à la demande', async () => {
+    const many = Array.from({ length: 7 }, (_, i) =>
+      msg(['t3a'], {
+        id: `m${i}`,
+        category: i === 0 ? 'equipment' : null,
+        scope: i === 1 ? 'stop' : 'line',
+      })
+    );
+    const el = await mountCard(
+      'idf-mobilite-traffic-card',
+      { device_id: ['dev_chatelet'] },
+      hass(many)
+    );
+    await click(el, '.tl button.toggle');
+    expect($$(el, 'ul.messages li')).toHaveLength(5);
+    expect($(el, 'ul.messages li .msg-icon')?.getAttribute('icon')).toBe(
+      'mdi:elevator-passenger-off'
+    );
+    expect($$(el, 'ul.messages li .scope').map((s) => s.textContent)).toEqual(['À cet arrêt']);
+    await click(el, 'button.more');
+    expect($$(el, 'ul.messages li')).toHaveLength(7);
+    expect(el.getGridOptions()).toEqual({ columns: 12, min_columns: 4, rows: 'auto' });
   });
 });

@@ -13,6 +13,8 @@ const entity = (attributes: unknown): HassEntity => ({
   last_updated: '',
 });
 
+const status = (v: unknown) => parseStop(entity({ traffic_status: v })).trafficStatus;
+
 describe('relecture des attributs', () => {
   it('relit un départ complet sans le déformer', () => {
     const raw = dep('rerB', 4, {
@@ -21,12 +23,73 @@ describe('relecture des attributs', () => {
       platform: '2',
       mission: 'ZEUS',
     });
-    expect(parseDeparture(raw)).toEqual(raw);
+    // `leave_at` est une clé du contrat v1 : absente, elle vaut null ;
+    // `running` absente reste absente, pour que le repli joue.
+    const parsed = parseDeparture(raw);
+    expect(parsed).toEqual({ ...raw, leave_at: null });
+    expect('running' in parsed).toBe(false);
   });
 
   it('relit un message complet sans le déformer', () => {
     const raw = msg(['t3a'], { effect: 'NO_SERVICE', valid_until: '2026-12-13T00:00:00Z' });
-    expect(parseMessage(raw)).toEqual(raw);
+    expect(parseMessage(raw)).toEqual({ ...raw, category: null, scope: null });
+  });
+
+  it('relit les clés du contrat v1 quand elles sont publiées', () => {
+    const d = parseDeparture(
+      dep('m14', 4, { running: false, leave_at: '2026-12-12T09:02:00Z', traffic_status: 'warn' })
+    );
+    expect(d).toMatchObject({
+      running: false,
+      leave_at: '2026-12-12T09:02:00Z',
+      traffic_status: 'warn',
+    });
+    expect(parseMessage(msg(['t3a'], { category: 'equipment', scope: 'stop' }))).toMatchObject({
+      category: 'equipment',
+      scope: 'stop',
+    });
+    const data = parseStop(
+      entity(
+        stopAttributes({
+          contract_version: 1,
+          traffic_status: 'stop',
+          polling: false,
+          walk: { minutes: 6.6, distance_m: 550 },
+        })
+      )
+    );
+    expect(data).toMatchObject({
+      contractVersion: 1,
+      trafficStatus: 'stop',
+      polling: false,
+      walk: { minutes: 7, distance_m: 550 },
+    });
+  });
+
+  it('ramène les états du capteur « État du trafic » aux clés des cartes', () => {
+    expect(status('normal')).toBe('ok');
+    expect(status('information')).toBe('info');
+    expect(status('equipment')).toBe('info');
+    expect(status('disrupted')).toBe('warn');
+    expect(status('interrupted')).toBe('stop');
+    expect(status('toString')).toBeUndefined();
+    expect(status(3)).toBeUndefined();
+  });
+
+  it('ignore les valeurs v1 de travers', () => {
+    const d = parseDeparture({ running: 'oui', leave_at: 12, traffic_status: 'rouge' });
+    expect('running' in d).toBe(false);
+    expect('traffic_status' in d).toBe(false);
+    expect(d.leave_at).toBe('12');
+    const data = parseStop(
+      entity({ contract_version: '1', polling: 'non', walk: { minutes: -3, distance_m: 'x' } })
+    );
+    expect(data).toMatchObject({ contractVersion: null, polling: true, walk: null });
+    expect(parseStop(entity({ walk: [] })).walk).toBeNull();
+    expect(parseStop(entity({ walk: { distance_m: 400 } })).walk).toEqual({
+      minutes: null,
+      distance_m: 400,
+    });
   });
 
   it('remplit les champs manquants avec des replis', () => {
@@ -65,6 +128,9 @@ describe('relecture des attributs', () => {
       lines: [],
       lastUpdate: null,
       errors: [],
+      contractVersion: null,
+      polling: true,
+      walk: null,
     });
   });
 

@@ -1,5 +1,5 @@
 import type { HassEntity } from './ha-types';
-import type { Departure, LineInfo, StopData, TrafficMessage } from './types';
+import type { Departure, LineInfo, StopData, TrafficKey, TrafficMessage, WalkInfo } from './types';
 
 /**
  * Relecture défensive des attributs publiés par l'intégration.
@@ -29,6 +29,39 @@ const strings = (v: unknown): string[] =>
 
 const records = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isRecord) : []);
 
+const numOrNull = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+
+/**
+ * L'état du trafic publié (contrat v1). Les clés des cartes sont acceptées
+ * telles quelles ; celles du capteur « État du trafic » de l'intégration
+ * (`normal`, `disrupted`…) sont ramenées aux nôtres. Toute autre valeur est
+ * ignorée : la carte retombe alors sur sa propre déduction.
+ */
+const TRAFFIC_KEYS: Record<string, TrafficKey> = {
+  ok: 'ok',
+  info: 'info',
+  warn: 'warn',
+  stop: 'stop',
+  normal: 'ok',
+  information: 'info',
+  equipment: 'info',
+  disrupted: 'warn',
+  interrupted: 'stop',
+};
+
+const trafficKey = (v: unknown): TrafficKey | undefined =>
+  typeof v === 'string' && Object.hasOwn(TRAFFIC_KEYS, v) ? TRAFFIC_KEYS[v] : undefined;
+
+function parseWalk(v: unknown): WalkInfo | null {
+  if (!isRecord(v)) return null;
+  const minutes = numOrNull(v.minutes);
+  const distance = numOrNull(v.distance_m);
+  return minutes === null && distance === null
+    ? null
+    : { minutes: minutes === null ? null : Math.round(minutes), distance_m: distance };
+}
+
 export function parseLine(r: Raw): LineInfo {
   return {
     line_id: str(r.line_id),
@@ -39,8 +72,14 @@ export function parseLine(r: Raw): LineInfo {
     operator: str(r.operator),
     color: str(r.color),
     text_color: str(r.text_color),
+    ...withTraffic(trafficKey(r.traffic_status)),
   };
 }
+
+// Une clé absente plutôt que `undefined` : une ligne d'une intégration
+// ancienne garde exactement sa forme d'origine.
+const withTraffic = (key: TrafficKey | undefined): { traffic_status?: TrafficKey } =>
+  key ? { traffic_status: key } : {};
 
 export function parseDeparture(r: Raw): Departure {
   return {
@@ -58,6 +97,8 @@ export function parseDeparture(r: Raw): Departure {
     mission: strOrNull(r.mission),
     train_number: strOrNull(r.train_number),
     stop_ref: str(r.stop_ref),
+    ...(typeof r.running === 'boolean' ? { running: r.running } : {}),
+    leave_at: strOrNull(r.leave_at),
   };
 }
 
@@ -73,12 +114,15 @@ export function parseMessage(r: Raw): TrafficMessage {
     valid_until: strOrNull(r.valid_until),
     effect: strOrNull(r.effect),
     source: str(r.source),
+    category: strOrNull(r.category),
+    scope: strOrNull(r.scope),
   };
 }
 
 /** Relit tous les attributs d'un capteur « Prochain départ ». */
 export function parseStop(entity: HassEntity): StopData {
   const a = isRecord(entity.attributes) ? entity.attributes : {};
+  const traffic = trafficKey(a.traffic_status);
   return {
     stopName: str(a.stop_name),
     commune: str(a.commune),
@@ -87,5 +131,9 @@ export function parseStop(entity: HassEntity): StopData {
     lines: records(a.lines).map(parseLine),
     lastUpdate: strOrNull(a.last_update),
     errors: strings(a.errors),
+    contractVersion: intOrNull(a.contract_version),
+    ...(traffic ? { trafficStatus: traffic } : {}),
+    polling: a.polling !== false,
+    walk: parseWalk(a.walk),
   };
 }

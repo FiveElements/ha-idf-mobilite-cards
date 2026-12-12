@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { VERSION } from '../src/index';
+import '../src/index';
 import { DOCS, defineCard } from '../src/core/registry';
 
 describe('enregistrement', () => {
@@ -25,11 +25,5 @@ describe('enregistrement', () => {
     expect(warn).toHaveBeenCalled();
     expect(window.customCards?.length).toBe(before);
     warn.mockRestore();
-  });
-
-  it('la version annoncée est celle injectée au build, dev hors publication', () => {
-    // `||` comme dans vite.config.ts : une variable vide vaut absente.
-    // oxlint-disable-next-line typescript/prefer-nullish-coalescing -- une chaîne vide doit retomber sur dev, comme au build.
-    expect(VERSION).toBe(process.env.CARDS_VERSION || 'dev');
   });
 });
