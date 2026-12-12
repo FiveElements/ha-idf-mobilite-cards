@@ -383,7 +383,7 @@ describe('« Partir maintenant » : arrondi vers le haut', () => {
   });
 
   it('passage cible non actualisé : compte à rebours, heure conseillée et passages suivants en style théorique, sans alerte', async () => {
-    const departures = [dep('m14', 11, { leave_at: inMinutes(3) }), ...DEPS.slice(1)];
+    const departures = [dep('m14', 11, { leave_at: leaveAt(3) }), ...DEPS.slice(1)];
     const stale = await Promise.all(
       [
         { errors: ['STIF:StopPoint:Q:00000:: PrimError'] },
