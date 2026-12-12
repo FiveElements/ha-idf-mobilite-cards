@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseStyles } from '../src/core/ui/styles';
+import { IdfMobiliteLeaveCard } from '../src/cards/leave';
 
 /**
  * Les contrastes des thèmes, calculés selon WCAG 2.x à partir des couleurs
@@ -72,6 +73,48 @@ describe('contrastes des thèmes', () => {
       expect(value, name).toBe(prop(light, name));
       expect(ratio(rgb(value ?? '#ffffff'), rgb('#ffffff'))).toBeGreaterThanOrEqual(4.5);
       expect(ratio(rgb(value ?? '#1c1c1c'), rgb('#1c1c1c'))).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('Partir maintenant : le compte à rebours en alerte fait 3:1 (grand texte) dans les trois thèmes', () => {
+    // Les styles propres à la carte, sans le socle qu'elle reprend.
+    const own = [IdfMobiliteLeaveCard.styles]
+      .flat()
+      .filter((s) => s !== baseStyles)
+      .map((s) => ('cssText' in s ? s.cssText : ''))
+      .join('');
+    // Grand texte gras (1,7 em, 900) : le seuil WCAG est 3:1.
+    expect(own).toMatch(/\.count \{[^}]*font-size: 1\.7em;[^}]*font-weight: 900;/);
+    expect(own).toMatch(/\.target\.urgent \.count \{\s*color: var\(--idf-warn\);/);
+    for (const theme of [dark, light]) {
+      const warn = rgb(prop(theme, '--idf-warn') ?? prop(block('ha-card'), '--idf-warn') ?? '');
+      expect(ratio(warn, rgb(prop(theme, '--idf-bg') ?? '#000000'))).toBeGreaterThanOrEqual(3);
+    }
+    const haWarn = rgb(prop(ha, '--idf-warn') ?? '#ffffff');
+    expect(ratio(haWarn, rgb('#ffffff'))).toBeGreaterThanOrEqual(3);
+    expect(ratio(haWarn, rgb('#1c1c1c'))).toBeGreaterThanOrEqual(3);
+    // L'alerte ne pulse que si l'utilisateur n'a pas demandé de mouvement réduit.
+    const motion = own.indexOf('@media (prefers-reduced-motion: no-preference)');
+    expect(motion).toBeGreaterThanOrEqual(0);
+    expect(own.indexOf('animation')).toBeGreaterThan(motion);
+  });
+
+  it('collecte : jauge et pastilles de niveau font 3:1 sur le fond de la carte', () => {
+    const base = block('ha-card');
+    const colour = (theme: string, name: string): Rgb =>
+      rgb(prop(theme, name) ?? prop(base, name) ?? '#000000');
+    // La jauge (vert, rouge en alerte) et les pastilles chaud, tiède, froid.
+    const NAMES = ['--idf-ok', '--idf-stop', '--idf-warn', '--idf-info'];
+    for (const theme of [dark, light]) {
+      const bg = rgb(prop(theme, '--idf-bg') ?? '#000000');
+      for (const name of NAMES)
+        expect(ratio(colour(theme, name), bg), name).toBeGreaterThanOrEqual(3);
+    }
+    // Thème ha : sur la carte claire et la carte sombre par défaut.
+    for (const bg of ['#ffffff', '#1c1c1c']) {
+      for (const name of NAMES) {
+        expect(ratio(colour(ha, name), rgb(bg)), `${name} sur ${bg}`).toBeGreaterThanOrEqual(3);
+      }
     }
   });
 

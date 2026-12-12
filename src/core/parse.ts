@@ -1,5 +1,17 @@
 import type { HassEntity } from './ha-types';
-import type { Departure, LineInfo, StopData, TrafficKey, TrafficMessage, WalkInfo } from './types';
+import {
+  FRESHNESS,
+  INTERESTS,
+  type CollectInfo,
+  type Departure,
+  type LineInfo,
+  type QuotaData,
+  type RequestCounts,
+  type StopData,
+  type TrafficKey,
+  type TrafficMessage,
+  type WalkInfo,
+} from './types';
 
 /**
  * Relecture défensive des attributs publiés par l'intégration.
@@ -58,9 +70,17 @@ function parseWalk(v: unknown): WalkInfo | null {
   if (!isRecord(v)) return null;
   const minutes = numOrNull(v.minutes);
   const distance = numOrNull(v.distance_m);
-  return minutes === null && distance === null
-    ? null
-    : { minutes: minutes === null ? null : Math.round(minutes), distance_m: distance };
+  if (minutes === null && distance === null) return null;
+  // `margin` et `warn_before` : une clé absente ou illisible reste absente,
+  // comme les autres clés v1 (un objet d'une intégration plus ancienne garde sa forme).
+  const margin = numOrNull(v.margin);
+  const warn = numOrNull(v.warn_before);
+  return {
+    minutes: minutes === null ? null : Math.round(minutes),
+    distance_m: distance,
+    ...(margin === null ? {} : { margin }),
+    ...(warn === null ? {} : { warn_before: warn }),
+  };
 }
 
 export function parseLine(r: Raw): LineInfo {
@@ -136,5 +156,62 @@ export function parseStop(entity: HassEntity): StopData {
     ...(traffic ? { trafficStatus: traffic } : {}),
     polling: a.polling !== false,
     walk: parseWalk(a.walk),
+    ...withCollect(parseCollect(a)),
+  };
+}
+
+const withCollect = (collect: CollectInfo | undefined): { collect?: CollectInfo } =>
+  collect ? { collect } : {};
+
+/** Une valeur d'une liste fermée, ou `undefined`. */
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
+  list.find((x) => x === v);
+
+/**
+ * La collecte intelligente d'un arrêt (intégration v0.4.0), ou `undefined`
+ * si l'intégration ne publie pas `interest` : elle est alors plus ancienne.
+ */
+function parseCollect(a: Raw): CollectInfo | undefined {
+  if (!Object.hasOwn(a, 'interest')) return undefined;
+  const freshness = oneOf(FRESHNESS, a.freshness);
+  return {
+    interest: oneOf(INTERESTS, a.interest) ?? null,
+    reason: strOrNull(a.interest_reason),
+    pollInterval: numOrNull(a.poll_interval),
+    ...(freshness ? { freshness } : {}),
+    dataAge: numOrNull(a.data_age),
+    nextPoll: strOrNull(a.next_poll),
+  };
+}
+
+const attributesOf = (entity: HassEntity | undefined): Raw =>
+  entity && isRecord(entity.attributes) ? entity.attributes : {};
+
+/** L'état numérique d'un capteur, ou `null` (`unknown`, `unavailable`, absent). */
+function stateNumber(entity: HassEntity | undefined): number | null {
+  const s = entity?.state;
+  if (typeof s !== 'string' || s.trim() === '') return null;
+  return numOrNull(Number(s));
+}
+
+/** Relit un capteur « Quota restant » de l'appareil « API PRIM ». */
+export function parseQuota(entity: HassEntity | undefined): QuotaData {
+  const a = attributesOf(entity);
+  return {
+    remaining: stateNumber(entity),
+    limitDay: numOrNull(a.limit_day),
+    plannedPerDay: numOrNull(a.planned_per_day),
+    blockedUntil: strOrNull(a.blocked_until),
+  };
+}
+
+/** Relit « Requêtes PRIM aujourd'hui » et « Requêtes économisées aujourd'hui ». */
+export function parseRequests(
+  today: HassEntity | undefined,
+  saved: HassEntity | undefined
+): RequestCounts {
+  return {
+    today: stateNumber(today),
+    savedPercent: numOrNull(attributesOf(saved).saved_percent),
   };
 }

@@ -23,11 +23,43 @@ export interface EntitySpec {
   unregistered?: boolean;
 }
 
+/**
+ * Deux entrées (deux clés API) : la première porte les arrêts et l'appareil
+ * `dev_api`, la seconde l'appareil `dev_api_autre` et l'arrêt `dev_defense`.
+ * Un appareil « API PRIM » se retrouve par l'entrée qu'il partage avec un arrêt.
+ */
 export const DEVICES: Record<string, DeviceRegistryEntry> = {
-  dev_chatelet: { id: 'dev_chatelet', name: 'Châtelet - Les Halles', name_by_user: null },
-  dev_gare_de_lyon: { id: 'dev_gare_de_lyon', name: 'Gare de Lyon', name_by_user: null },
-  dev_defense: { id: 'dev_defense', name: 'La Défense', name_by_user: 'Bureau' },
-  dev_vide: { id: 'dev_vide', name: 'Appareil sans capteur', name_by_user: null },
+  dev_chatelet: {
+    id: 'dev_chatelet',
+    name: 'Châtelet - Les Halles',
+    name_by_user: null,
+    config_entries: ['entree_demo'],
+  },
+  dev_gare_de_lyon: {
+    id: 'dev_gare_de_lyon',
+    name: 'Gare de Lyon',
+    name_by_user: null,
+    config_entries: ['entree_demo'],
+  },
+  dev_defense: {
+    id: 'dev_defense',
+    name: 'La Défense',
+    name_by_user: 'Bureau',
+    config_entries: ['entree_autre'],
+  },
+  dev_vide: {
+    id: 'dev_vide',
+    name: 'Appareil sans capteur',
+    name_by_user: null,
+    config_entries: ['entree_demo'],
+  },
+  dev_api: { id: 'dev_api', name: 'API PRIM', name_by_user: null, config_entries: ['entree_demo'] },
+  dev_api_autre: {
+    id: 'dev_api_autre',
+    name: 'API PRIM',
+    name_by_user: null,
+    config_entries: ['entree_autre'],
+  },
 };
 
 export function makeHass(entities: EntitySpec[] = []): HomeAssistant {

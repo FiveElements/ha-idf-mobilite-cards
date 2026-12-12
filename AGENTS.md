@@ -68,8 +68,8 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 Cartes Lovelace pour l'intégration Home Assistant **Île-de-France Mobilités**
 (dépôt `FiveElements/ha-idf-mobilite`, domaine `idf_mobilite`) : un tableau
-des prochains départs, l'état du trafic par ligne et une tuile de prochain
-passage, dans le style de la signalétique IDFM. Distribuées par HACS, un seul
+des prochains départs, l'état du trafic par ligne, une tuile de prochain
+passage, une carte « Partir maintenant », une vue d'ensemble du trafic du réseau suivi et une carte de collecte et de quota PRIM, dans le style de la signalétique IDFM. Distribuées par HACS, un seul
 fichier : `dist/idf-mobilite-cards.js`.
 
 ## Langue
@@ -140,7 +140,9 @@ entités. La seule que lisent les cartes est le capteur **« Prochain départ »
 (`translation_key: next_departure`, `device_class: timestamp`) : il porte
 tous les attributs (`departures`, `messages`, `lines`, `stop_name`,
 `commune`…). La forme exacte est celle de `test/fixtures/data.ts`, relevée
-dans `sensor.py` et `parser.py` de l'intégration.
+dans `sensor.py` et `parser.py` de l'intégration. Seule exception : la carte
+collecte lit aussi les capteurs de l'appareil « API PRIM » (voir « La carte
+collecte et l'appareil API PRIM »).
 
 ### Le contrat d'attributs
 
@@ -151,17 +153,18 @@ absentes (intégration v0.1), la carte retombe sur sa propre logique.
 | clé v1 | lue par | repli sans elle |
 |---|---|---|
 | `departures[].running` | `isRunning` (`time.ts`) | les statuts `cancelled`, `departed`, `missed`, `notExpected` |
-| `departures[].leave_at` | `leaveLabel` (`time.ts`), `leaveChip` (`parts.ts`) | rien d'affiché |
-| `walk` (`minutes`, `distance_m`) | en-tête d'arrêt du tableau | rien d'affiché |
+| `departures[].leave_at` | `leaveLabel` (`time.ts`), `leaveChip` (`parts.ts`), carte « Partir maintenant » (`reachable`, `leave.ts`) | rien d'affiché ; « Trajet à pied non configuré » sans `walk` |
+| `walk` (`minutes`, `distance_m`, `margin`, `warn_before`) | en-tête d'arrêt du tableau et de « Partir maintenant » ; `warn_before` : seuil d'alerte de « Partir maintenant » | rien d'affiché ; seuil de 5 min (`WARN_BEFORE`) |
 | `traffic_status` (arrêt) et `lines[].traffic_status` | `stopStatus`, `lineStatus` (`traffic.ts`) ; la tuile cherche la ligne dans `lines` | déduit des messages ; aussi pour un `stop` qu'aucun message n'interrompt |
 | `messages[].category`, `scope` | `trafficStatus`, `messageList` | effet `NO_SERVICE` et sévérité |
 | `polling` | `stateNotices` (socle) | interrogation supposée active |
+| `interest`, `interest_reason`, `poll_interval`, `freshness`, `data_age`, `next_poll` (v0.4.0) | `collect` de `parseStop`, carte collecte | « Données de collecte non disponibles… » |
 
 `traffic_status` accepte nos clés (`ok`, `info`, `warn`, `stop`) et celles
 du capteur « État du trafic » de l'intégration (`normal`, `disrupted`…),
 ramenées aux nôtres ; toute autre valeur est ignorée. Une clé v1 absente reste
 **absente** après `parse.ts` (pas `undefined`) : un objet v0.1 garde sa forme.
-`test/contract.test.ts` monte les trois cartes sur une forme v0.1 et une
+`test/contract.test.ts` monte chaque carte sur une forme v0.1 et une
 forme v1 (`test/fixtures/contract.ts`, « Gare Démo », lignes C09001 à
 C09003) et vérifie que la v1 garde toutes les clés de la v0.1. Un
 `contract_version` supérieur à 1 rend quand même, avec un avertissement
@@ -191,11 +194,19 @@ La table appareil → capteur est calculée une fois par **référence** de
 `hass.entities` (`WeakMap` dans `resolve.ts`) : Home Assistant remplace
 l'objet quand le registre change. Ne la recalculez pas à chaque rendu.
 
-La tuile ne suit qu'un arrêt : son `setConfig` ramène un `device_id` en liste
-au premier, et son `getConfigForm` porte un `assertConfig` qui lève sur une
-liste, pour que l'éditeur passe en YAML au lieu d'afficher un sélecteur vide.
-Le tableau et la carte trafic font l'inverse (`assertDeviceList`) : leur
+La tuile et la carte « Partir maintenant » ne suivent qu'un arrêt : leur
+`setConfig` ramène un `device_id` en liste au premier, et leur
+`getConfigForm` porte un `assertConfig` qui lève sur une liste, pour que
+l'éditeur passe en YAML au lieu d'afficher un sélecteur vide. Le tableau, la
+carte trafic et la carte réseau font l'inverse (`assertDeviceList`) : leur
 sélecteur multiple lève une `TypeError` sur une chaîne.
+
+La carte « Info trafic réseau » (`idf-mobilite-network-card`) est la seule
+dont l'arrêt est facultatif : elle redéfinit `resolve` du socle pour appeler
+`resolveStops(hass, config, { discover: true })`, qui, sans `device_id` ni
+`entity`/`entities`, prend tous les appareils de la table appareil →
+capteur (même `WeakMap`, jamais d'identifiant en dur). Sans l'option, une
+configuration vide ne donne aucun arrêt (« Choisissez un arrêt… »).
 
 Un identifiant explicite (`entity`, `entities`) doit désigner un capteur
 « Prochain départ » : le registre le dit (`translation_key`), sinon ses
@@ -217,6 +228,38 @@ registre mais pas encore chargée doit tomber en « indisponible », pas en
 Le capteur vaut `unknown` quand aucun départ n'est prévu : ce n'est **pas**
 une absence tant que ses attributs sont publiés.
 
+### La carte collecte et l'appareil API PRIM
+
+`src/cards/collect.ts` (`idf-mobilite-collect-card`) est la seule carte qui
+lit autre chose que le capteur « Prochain départ » : les capteurs de
+l'appareil de service « API PRIM » de l'entrée (intégration v0.4.0),
+`quota_<api>` (un par famille d'API dont le capteur est activé :
+`stop_monitoring`, et `navitia` ou `disruptions_bulk` si l'utilisateur les
+active), `requests_today` et `requests_saved_today`.
+
+- **Résolution** (`resolveApi`, `resolve.ts`) : par le registre seulement,
+  comme les arrêts. Les capteurs sont trouvés dans `hass.entities`
+  (`platform`, `translation_key`, `device_id`), l'appareil par
+  `api_device_id` s'il est renseigné, sinon parmi `hass.devices` par une
+  entrée de configuration (`config_entries`) partagée avec un arrêt
+  configuré. Index par référence de `hass.entities` (`WeakMap`). Jamais
+  `hass.states` : un capteur désactivé est absent du registre, donc de la
+  carte, sans erreur.
+- **Lecture** : état et attributs dans `hass.states`, relus par `parseQuota`
+  et `parseRequests` (`parse.ts`), jamais directement par la carte.
+- **Repeint** : `shouldUpdate` du socle ne suit que les capteurs d'arrêt ;
+  la carte le surcharge pour suivre aussi ceux de l'appareil API.
+- Les clés de collecte d'un arrêt sont relues par `parseStop` dans
+  `collect`, absent sans `interest` : « Données de collecte non disponibles :
+  mettez l'intégration à jour ». Un `interest` ou une `freshness` inconnus
+  sont ignorés, une `interest_reason` inconnue s'écrit « Autre raison ».
+- Le niveau `manual` (interrogation automatique désactivée) n'est pas une
+  erreur : une phrase sobre, jamais le bandeau « Interrogation suspendue ».
+- La jauge de quota est un SVG dont la largeur passe par l'attribut `width`
+  d'un `rect` : aucune valeur n'atteint un attribut `style`. Elle porte
+  `role="meter"` et `aria-valuenow`, `-min`, `-max`, `-valuetext` ; sous
+  10 % restant (`QUOTA_LOW`), elle passe en rouge, doublé de « quota bas ».
+
 ### Le socle
 
 `src/core/base-card.ts` (`IdfBaseCard`) porte tout ce qui est commun :
@@ -236,7 +279,7 @@ les horaires). `stateNotices` fabrique les bandeaux « Interrogation
 suspendue » et « mise à jour en échec », communs aux cartes.
 
 Les options par défaut d'une carte vivent dans une constante
-(`BOARD_DEFAULTS`, `NEXT_DEFAULTS`, `TRAFFIC_DEFAULTS`) lue par `defaults()`
+(`BOARD_DEFAULTS`, `NEXT_DEFAULTS`, `TRAFFIC_DEFAULTS`, `NETWORK_DEFAULTS`, `COLLECT_DEFAULTS`…) lue par `defaults()`
 **et** par `getConfigForm` : chaque champ porte `default`, que `ha-form`
 affiche ; sans lui, un interrupteur activé par défaut paraît éteint.
 
@@ -283,7 +326,7 @@ n'interrompt selon cette règle est écarté (l'intégration publie `stop` pour
 tout `NO_SERVICE`). Interrompu alors qu'un passage temps réel de la ligne
 roule encore, non dépassé à `now` et hors quai en échec : « Interruption
 partielle ». `stopStatus(data, now)` applique la même règle à chaque ligne
-visée (bandeau du tableau) ; sans `now` (zone `aria-live`), non. Un arrêt
+visée (bandeau du tableau et zone `aria-live`). Un arrêt
 « normal » avec une ligne en échec dans `errors` est « État inconnu ».
 
 La carte trafic signale un arrêt `missing` ou `unavailable` (et un relevé
@@ -291,6 +334,26 @@ périmé, par `stateNotices`) en tête et ne conclut jamais « Trafic normal » 
 « Aucun incident » à sa place. Son `getCardSize` se calcule depuis `hass` et
 la configuration (rangées et bandeaux), jamais d'un état écrit au rendu. Sans
 attribut `lines`, elle reconstruit les lignes depuis `departures`.
+
+La carte « Partir maintenant » (`idf-mobilite-leave-card`, `leave.ts`) vise le
+premier passage qui roule, pas dépassé, dont `leave_at` n'est pas antérieur
+au début de la minute courante (`reachable`) : « Partez maintenant » toute
+cette minute, puis le passage suivant. Le décompte vient de `leaveLabel`
+(minutes arrondies vers le bas, comme la tuile). Alerte quand il est
+inférieur ou égal à `walk.warn_before` (5 min sans lui) : bordure et texte
+en `--idf-warn`, doublés d'un `.sr-only` ; la pulsation n'existe que sous
+`prefers-reduced-motion: no-preference`. Sans `walk` ni aucun `leave_at`,
+« Trajet à pied non configuré dans l'intégration » ; sinon, sans passage
+atteignable, « Aucun départ atteignable ».
+La carte réseau partage ses bandeaux et ses rangées avec la carte trafic
+(`stopProblems`, `lineRow`, `hasBanner` de `traffic.ts`). Elle fusionne les
+lignes de tous les arrêts par `line_id`, sinon `line_ref`, garde le pire des
+`lineStatus` calculés arrêt par arrêt (à gravité égale, « Interruption
+partielle »), dédoublonne les messages (`id`, sinon titre et texte), et
+trie par mode (`modeOf` : métro, RER, train, tram, bus, câble) puis par
+indice naturel. Son résumé ne dit « Trafic normal » que si aucune ligne
+n'est perturbée ni inconnue et que tous les arrêts sont lus ; sinon il
+compte les arrêts sans données.
 
 ### Le style IDFM
 
@@ -343,7 +406,7 @@ carte ne lit jamais `entity.attributes` directement.
   de lint.** Corrigez le code, ou posez un `oxlint-disable-next-line` avec
   une justification en français.
 - **Le bundle ne doit jamais être vide** : `validate.yml` et `release.yml`
-  vérifient qu'il existe et qu'il contient les trois balises.
+  vérifient qu'il existe et qu'il contient la balise de chaque carte.
 - **Le tag est la seule version.** `VERSION` (`src/index.ts`) vient de
   `IDF_CARDS_VERSION`, injecté par `define` (`vite.config.ts`) depuis la
   variable `CARDS_VERSION` ; hors publication il vaut `dev`. Le champ
@@ -374,7 +437,9 @@ carte ne lit jamais `entity.attributes` directement.
 ## Tests
 
 `test/fixtures/hass.ts` fabrique un `hass` synthétique (appareils
-`dev_chatelet`, `dev_gare_de_lyon`, `dev_defense`, `dev_vide`) ;
+`dev_chatelet`, `dev_gare_de_lyon`, `dev_defense`, `dev_vide`, et les
+appareils « API PRIM » `dev_api` et `dev_api_autre`, reliés aux arrêts par
+leurs `config_entries`) ;
 `test/fixtures/data.ts` fabrique départs, messages et lignes dans la forme
 publiée par l'intégration ; `test/fixtures/mount.ts` monte une carte à l'heure
 fixe `NOW` (seule `Date` est simulée, sauf demande contraire).

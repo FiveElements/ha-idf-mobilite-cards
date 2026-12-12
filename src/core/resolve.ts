@@ -109,16 +109,27 @@ const stripSuffix = (name: string): string =>
  * alors ignorés. L'éditeur visuel ne montre que l'appareil ; si une surcharge
  * YAML oubliée passait devant, changer d'arrêt dans l'éditeur resterait sans
  * effet, sans rien qui dise pourquoi. Les identifiants explicites ne servent
- * que sans appareil.
+ * que sans appareil. Avec `discover`, une configuration sans l'un ni l'autre
+ * suit tous les arrêts de l'intégration.
  */
-export function resolveStops(hass: HomeAssistant, config: IdfCardConfig): StopView[] {
+export function resolveStops(
+  hass: HomeAssistant,
+  config: IdfCardConfig,
+  { discover = false }: { discover?: boolean } = {}
+): StopView[] {
   const refs: {
     ref: string;
     entityId: string | undefined;
     deviceId: string | undefined;
     explicit: boolean;
   }[] = [];
-  const devices = configuredDevices(config);
+  let devices = configuredDevices(config);
+  // `discover` (carte « Info trafic réseau ») : sans appareil ni identifiant
+  // configuré, tous les appareils d'arrêt du registre, par la même table que
+  // `stopEntityOfDevice`. Les autres cartes exigent toujours un arrêt.
+  if (discover && devices.length === 0 && configuredEntities(config).length === 0) {
+    devices = [...stopIndex(hass.entities).keys()];
+  }
   for (const dev of devices) {
     refs.push({
       ref: dev,
@@ -178,4 +189,82 @@ export function resolveStops(hass: HomeAssistant, config: IdfCardConfig): StopVi
     });
   }
   return out;
+}
+
+/**
+ * Les capteurs de l'appareil « API PRIM » d'une entrée, trouvés dans le
+ * registre par leur clé de traduction : `quota_<api>` (un par famille d'API
+ * dont le capteur est activé), `requests_today` et `requests_saved_today`.
+ */
+export interface ApiSensors {
+  deviceId: string;
+  /** Dans l'ordre de `API_ORDER`, puis les API inconnues par nom. */
+  quotas: { api: string; entityId: string }[];
+  today: string | undefined;
+  saved: string | undefined;
+}
+
+/** Les familles d'API de l'intégration, dans l'ordre d'affichage. */
+export const API_ORDER = ['stop_monitoring', 'navitia', 'disruptions_bulk', 'general_message'];
+const QUOTA_PREFIX = 'quota_';
+
+const apiIndexes = new WeakMap<HomeAssistant['entities'], Map<string, ApiSensors>>();
+
+const apiRank = (api: string): number => {
+  const i = API_ORDER.indexOf(api);
+  return i === -1 ? API_ORDER.length : i;
+};
+
+/** L'index appareil « API PRIM » → capteurs, calculé une fois par version du registre. */
+function apiIndex(entities: HomeAssistant['entities']): Map<string, ApiSensors> {
+  let index = apiIndexes.get(entities);
+  if (index) return index;
+  index = new Map();
+  for (const e of Object.values(entities)) {
+    const key = e.translation_key ?? '';
+    const quota = key.startsWith(QUOTA_PREFIX) ? key.slice(QUOTA_PREFIX.length) : '';
+    const counter = key === 'requests_today' || key === 'requests_saved_today';
+    if (!e.device_id || e.platform !== PLATFORM || !e.entity_id.startsWith('sensor.')) continue;
+    if (!quota && !counter) continue;
+    let slot = index.get(e.device_id);
+    if (!slot) {
+      slot = { deviceId: e.device_id, quotas: [], today: undefined, saved: undefined };
+      index.set(e.device_id, slot);
+    }
+    if (quota) slot.quotas.push({ api: quota, entityId: e.entity_id });
+    else if (key === 'requests_today') slot.today ??= e.entity_id;
+    else slot.saved ??= e.entity_id;
+  }
+  for (const slot of index.values()) {
+    // oxlint-disable-next-line unicorn/no-array-sort -- la liste est propre à l'index, et toSorted est hors de lib ES2022 (voir AGENTS.md).
+    slot.quotas.sort((a, b) => apiRank(a.api) - apiRank(b.api) || a.api.localeCompare(b.api));
+  }
+  apiIndexes.set(entities, index);
+  return index;
+}
+
+/**
+ * Les capteurs de l'appareil « API PRIM » à afficher, lus dans le
+ * **registre** seulement, comme les arrêts.
+ *
+ * `api_device_id`, s'il est renseigné, désigne l'appareil ; sinon c'est
+ * l'appareil « API PRIM » qui partage une entrée de configuration
+ * (`config_entries`) avec un des arrêts configurés. `undefined` si aucun
+ * ne convient.
+ */
+export function resolveApi(hass: HomeAssistant, config: IdfCardConfig): ApiSensors | undefined {
+  const index = apiIndex(hass.entities);
+  const explicit = config.api_device_id;
+  if (typeof explicit === 'string' && explicit !== '') return index.get(explicit);
+  const devices = configuredDevices(config);
+  const stopDevices =
+    devices.length > 0
+      ? devices
+      : configuredEntities(config).flatMap((id) => own(hass.entities, id)?.device_id ?? []);
+  const entries = new Set(stopDevices.flatMap((id) => own(hass.devices, id)?.config_entries ?? []));
+  for (const sensors of index.values()) {
+    const shared = own(hass.devices, sensors.deviceId)?.config_entries ?? [];
+    if (shared.some((e) => entries.has(e))) return sensors;
+  }
+  return undefined;
 }

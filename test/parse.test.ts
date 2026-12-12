@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { parseDeparture, parseMessage, parseStop } from '../src/core/parse';
+import {
+  parseDeparture,
+  parseMessage,
+  parseQuota,
+  parseRequests,
+  parseStop,
+} from '../src/core/parse';
 import type { HassEntity } from '../src/core/ha-types';
 import { dep, msg, stopAttributes } from './fixtures/data';
 
@@ -155,5 +161,54 @@ describe('relecture des attributs', () => {
         expect(typeof d.realtime).toBe('boolean');
       })
     );
+  });
+});
+
+describe('relecture de la collecte et du quota', () => {
+  it('la collecte n’existe que si l’intégration publie interest', () => {
+    expect('collect' in parseStop(entity(stopAttributes()))).toBe(false);
+    const data = parseStop(
+      entity({
+        interest: null,
+        interest_reason: 7,
+        poll_interval: -5,
+        freshness: 'x',
+        data_age: '30',
+      })
+    );
+    // Toute valeur illisible prend sa valeur neutre ; une fraîcheur inconnue reste absente.
+    expect(data.collect).toEqual({
+      interest: null,
+      reason: '7',
+      pollInterval: null,
+      dataAge: null,
+      nextPoll: null,
+    });
+  });
+
+  it('relit un capteur de quota et les compteurs, avec repli', () => {
+    const quota = { ...entity({ limit_day: 20000, planned_per_day: 'beaucoup' }), state: '1234' };
+    expect(parseQuota(quota)).toEqual({
+      remaining: 1234,
+      limitDay: 20000,
+      plannedPerDay: null,
+      blockedUntil: null,
+    });
+    for (const state of ['unknown', 'unavailable', '', '-3']) {
+      expect(parseQuota({ ...quota, state }).remaining, state).toBeNull();
+    }
+    expect(parseQuota(undefined)).toEqual({
+      remaining: null,
+      limitDay: null,
+      plannedPerDay: null,
+      blockedUntil: null,
+    });
+    expect(parseQuota(entity('pas un objet')).limitDay).toBeNull();
+    const saved = { ...entity({ saved_percent: 61.8 }), state: '2000' };
+    expect(parseRequests({ ...entity({}), state: '42' }, saved)).toEqual({
+      today: 42,
+      savedPercent: 61.8,
+    });
+    expect(parseRequests(undefined, undefined)).toEqual({ today: null, savedPercent: null });
   });
 });

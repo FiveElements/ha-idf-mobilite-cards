@@ -13,7 +13,7 @@
 
 ---
 
-Trois cartes Lovelace qui affichent, dans le style de la signalétique
+Des cartes Lovelace qui affichent, dans le style de la signalétique
 **Île-de-France Mobilités**, les données temps réel publiées par
 l'intégration **[Île-de-France Mobilités](https://github.com/FiveElements/ha-idf-mobilite)** :
 
@@ -26,7 +26,17 @@ l'intégration **[Île-de-France Mobilités](https://github.com/FiveElements/ha-
   état inconnu ;
 - ⏱️ **[Prochain passage](https://fiveelements.github.io/ha-idf-mobilite-cards/cartes/prochain-passage/)** — une tuile
   compacte, filtrée sur une ligne ou une destination, avec l'heure à
-  laquelle partir à pied.
+  laquelle partir à pied ;
+- 🚶 **[Partir maintenant](https://fiveelements.github.io/ha-idf-mobilite-cards/cartes/partir-maintenant/)** — un grand
+  compte à rebours jusqu'à l'heure de partir à pied pour attraper le
+  prochain passage, avec une alerte quand il est temps.
+- 🗺️ **[Info trafic réseau](https://fiveelements.github.io/ha-idf-mobilite-cards/cartes/info-trafic-reseau/)** — toutes
+  les lignes suivies, une seule fois chacune, groupées par mode, avec un
+  résumé et les messages de tout le réseau ; sans configuration, elle suit
+  tous les arrêts de l'intégration.
+- 📊 **[Collecte et quota](https://fiveelements.github.io/ha-idf-mobilite-cards/cartes/collecte-et-quota/)** — le
+  niveau de collecte de chaque arrêt (chaud, tiède, froid…), la fraîcheur
+  de ses données et le quota PRIM du jour (intégration v0.4.0 ou plus).
 
 Les cartes signalent des horaires qui ne sont plus actualisés (quai en échec,
 relevé ancien) et une interrogation suspendue, plutôt que de les faire passer

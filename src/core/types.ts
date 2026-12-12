@@ -85,6 +85,10 @@ export interface TrafficMessage {
 export interface WalkInfo {
   minutes: number | null;
   distance_m: number | null;
+  /** Marge ajoutée à la marche, en minutes ; absente si non publiée. */
+  margin?: number;
+  /** Seuil d'avertissement « il est temps de partir », en minutes ; absent si non publié. */
+  warn_before?: number;
 }
 
 /** Les attributs d'un capteur « Prochain départ », relus et assainis. */
@@ -104,6 +108,51 @@ export interface StopData {
   polling: boolean;
   /** Contrat v1 : la marche jusqu'à l'arrêt, ou `null`. */
   walk: WalkInfo | null;
+  /**
+   * Collecte intelligente (intégration v0.4.0) : absente d'une intégration
+   * plus ancienne, qui ne publie pas `interest`.
+   */
+  collect?: CollectInfo;
+}
+
+/** Le niveau de collecte d'un arrêt (intégration v0.4.0). */
+export type Interest = 'hot' | 'warm' | 'cold' | 'suspended' | 'manual';
+export const INTERESTS: readonly Interest[] = ['hot', 'warm', 'cold', 'suspended', 'manual'];
+
+/** La fraîcheur du tableau d'un arrêt (intégration v0.4.0). */
+export type Freshness = 'fresh' | 'recent' | 'stale' | 'restored' | 'none';
+export const FRESHNESS: readonly Freshness[] = ['fresh', 'recent', 'stale', 'restored', 'none'];
+
+/** Ce que l'intégration dit de la collecte d'un arrêt, relu et assaini. */
+export interface CollectInfo {
+  /** Le niveau ; `null` s'il est vide ou inconnu de ces cartes. */
+  interest: Interest | null;
+  /** La raison du niveau : une liste ouverte, une valeur inconnue est admise. */
+  reason: string | null;
+  /** Secondes entre deux relevés ; `null` sans relevé périodique. */
+  pollInterval: number | null;
+  /** Absente si l'intégration publie une valeur que ces cartes ne connaissent pas. */
+  freshness?: Freshness;
+  /** Secondes depuis le plus ancien relevé affiché, au moment de la publication. */
+  dataAge: number | null;
+  /** Prochain relevé prévu (ISO), ou `null`. */
+  nextPoll: string | null;
+}
+
+/** Un capteur de quota de l'appareil « API PRIM », relu et assaini. */
+export interface QuotaData {
+  /** Requêtes restantes du jour (l'état du capteur) ; `null` si inconnu. */
+  remaining: number | null;
+  limitDay: number | null;
+  plannedPerDay: number | null;
+  /** Fin d'un blocage par PRIM (ISO), ou `null`. */
+  blockedUntil: string | null;
+}
+
+/** Les compteurs de requêtes du jour de l'appareil « API PRIM ». */
+export interface RequestCounts {
+  today: number | null;
+  savedPercent: number | null;
 }
 
 /**

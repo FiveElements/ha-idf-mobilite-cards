@@ -27,6 +27,9 @@ const status = (key: TrafficKey, label = t(`traffic.${key}`)): TrafficStatus => 
   label,
 });
 
+/** L'icône d'un état, pour un résumé qui n'est pas celui d'une ligne. */
+export const trafficIcon = (key: TrafficKey): string => ICONS[key];
+
 /** Le plus grave de deux états. */
 export const worst = (a: TrafficKey, b: TrafficKey): TrafficKey => (RANK[b] > RANK[a] ? b : a);
 

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 350" width="440" height="350" role="img" aria-labelledby="titre desc">
+  <title id="titre">IDF Mobilités — Collecte et quota : aperçu</title>
+  <desc id="desc">Illustration synthétique, dessinée à la main : la carte collecte et quota en thème clair, avec deux arrêts fictifs (« Gare Démo », chaud, et « Gare Démo B », à la demande) et un quota du jour inventé. Aucune donnée ne vient d'une instance réelle.</desc>
+  <style>
+    text { font-family: "Helvetica Neue", Arial, sans-serif; fill: #141b4d; }
+    .h { font-weight: 800; font-size: 17px; }
+    .name { font-weight: 700; font-size: 15px; }
+    .lvl { font-weight: 700; font-size: 13.5px; }
+    .muted { font-size: 12.5px; fill: #5d6385; }
+    .sec { font-weight: 800; font-size: 14.5px; }
+    .q { font-weight: 600; font-size: 14px; }
+    .val { font-weight: 700; font-size: 14px; }
+  </style>
+  <rect width="440" height="350" fill="#e9ebf0"/>
+  <g transform="translate(12 12)">
+    <rect width="416" height="326" rx="12" fill="#ffffff"/>
+    <text x="16" y="32" class="h">Collecte PRIM</text>
+
+    <line x1="0" y1="48" x2="416" y2="48" stroke="#e3e5ef"/>
+    <text x="16" y="72" class="name">Gare Démo</text>
+    <circle cx="346" cy="67" r="5" fill="#e2001a"/>
+    <text x="400" y="72" class="lvl" text-anchor="end">Chaud</text>
+    <text x="16" y="92" class="muted">Plage active<tspan x="120">relevé toutes les 1 min</tspan></text>
+    <text x="16" y="110" class="muted">À jour, il y a moins d'une minute<tspan x="240">prochain relevé à 10:01</tspan></text>
+
+    <line x1="0" y1="124" x2="416" y2="124" stroke="#e3e5ef"/>
+    <text x="16" y="148" class="name">Gare Démo B</text>
+    <circle cx="300" cy="143" r="5" fill="#5d6385"/>
+    <text x="400" y="148" class="lvl" text-anchor="end">À la demande</text>
+    <text x="16" y="168" class="muted">Interrogation automatique désactivée :</text>
+    <text x="16" y="186" class="muted">l'arrêt n'est relevé qu'à la demande.</text>
+    <text x="16" y="206" class="muted">Récent, il y a 3 min</text>
+
+    <line x1="0" y1="220" x2="416" y2="220" stroke="#e3e5ef"/>
+    <text x="16" y="244" class="sec">Quota PRIM du jour</text>
+    <text x="16" y="268" class="q">Départs</text>
+    <text x="400" y="268" class="val" text-anchor="end">18 000 / 20 000</text>
+    <rect x="16" y="276" width="384" height="6" rx="3" fill="#f1f2f7"/>
+    <rect x="16" y="276" width="346" height="6" rx="3" fill="#00806d"/>
+    <text x="16" y="298" class="muted">1 500 prévues par jour</text>
+    <text x="16" y="316" font-size="12.5">1 234 requêtes aujourd'hui, 62 % économisées</text>
+  </g>
+</svg>
