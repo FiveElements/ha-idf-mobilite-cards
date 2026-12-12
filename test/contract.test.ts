@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseStop } from '../src/core/parse';
 import type { HassEntity } from '../src/core/ha-types';
-import { V01, V01_KEYS, V1 } from './fixtures/contract';
+import { V01, V01_KEYS, V1, V1_UNREAD } from './fixtures/contract';
 import { makeHass } from './fixtures/hass';
 import { $, $$, mountCard, text } from './fixtures/mount';
 
@@ -38,9 +38,12 @@ describe('contrat d’attributs', () => {
   it('relit v0.1 sans clé v1 : les replis jouent', () => {
     const data = parseStop(entity(V01));
     expect(data).toMatchObject({ contractVersion: null, polling: true, walk: null });
-    expect(data.trafficStatus).toBeUndefined();
-    expect(data.departures.every((d) => d.running === undefined && d.leave_at === null)).toBe(true);
-    expect(data.lines.every((l) => l.traffic_status === undefined)).toBe(true);
+    // Une clé v1 absente reste absente, pas `undefined` : l'objet garde sa forme v0.1.
+    expect('trafficStatus' in data).toBe(false);
+    expect(data.departures).toHaveLength(3);
+    expect(data.departures.every((d) => !('running' in d) && d.leave_at === null)).toBe(true);
+    expect(data.lines).toHaveLength(3);
+    expect(data.lines.every((l) => !('traffic_status' in l))).toBe(true);
     expect(data.messages[0]).toMatchObject({ category: null, scope: null });
   });
 
@@ -90,6 +93,32 @@ describe('contrat d’attributs', () => {
     expect($$(tile, '.nrow')).toHaveLength(2);
     expect(text(tile)).not.toContain('Supprimé');
   });
+
+  // V1 sans les clés que les cartes ne lisent pas.
+  const { walk, departures, ...stop } = V1;
+  const bare: Record<string, unknown> = {
+    ...Object.fromEntries(Object.entries(stop).filter(([k]) => !V1_UNREAD.stop.includes(k))),
+    walk: Object.fromEntries(Object.entries(walk).filter(([k]) => !V1_UNREAD.walk.includes(k))),
+    departures: departures.map((d) =>
+      Object.fromEntries(Object.entries(d).filter(([k]) => !V1_UNREAD.departure.includes(k)))
+    ),
+  };
+
+  it.each([
+    ['idf-mobilite-board-card', { device_id: ['dev_chatelet'] }],
+    ['idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }],
+    ['idf-mobilite-next-card', { device_id: 'dev_chatelet' }],
+  ] as const)(
+    'les clés publiées mais non lues ne changent rien au rendu de %s',
+    async (tag, config) => {
+      expect(bare).not.toHaveProperty('freshness');
+      expect(bare).toHaveProperty('walk.minutes', 7);
+      const full = await mountCard(tag, config, hass(V1));
+      const without = await mountCard(tag, config, hass(bare));
+      expect(text(full)).not.toBe('');
+      expect(full.shadowRoot?.innerHTML).toBe(without.shadowRoot?.innerHTML);
+    }
+  );
 
   it('v1 seulement : marche, « Partir dans » et heure trop juste', async () => {
     const old = await mountCard('idf-mobilite-next-card', { device_id: 'dev_chatelet' }, hass(V01));

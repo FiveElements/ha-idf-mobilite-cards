@@ -19,6 +19,8 @@ const walk = (dir: string, exts: string[]): string[] => {
 
 const read = (files: string[]) => files.map((f) => [f, readFileSync(f, 'utf8')] as const);
 const SRC = () => read(walk('src', ['.ts', '.json']));
+/** Une déclaration `callService` : méthode, propriété ou propriété optionnelle. */
+const DECLARES_CALL_SERVICE = /^\s*callService\s*[:(?]/m;
 
 describe("garde : aucun identifiant d'entité en dur", () => {
   // `button` et `text` sont absents exprès : `button.toggle` est un sélecteur
@@ -32,6 +34,11 @@ describe("garde : aucun identifiant d'entité en dur", () => {
     'event',
     'input_boolean',
     'input_text',
+    // Les domaines qui disent où se trouve quelqu'un : un identifiant de ce
+    // genre dans le code serait aussi une donnée personnelle.
+    'person',
+    'device_tracker',
+    'zone',
   ];
   // La sentinelle de fin refuse une suite en majuscule : `event.currentTarget`
   // est un accès de propriété, pas un identifiant d'entité.
@@ -56,48 +63,118 @@ describe("garde : aucun identifiant d'entité en dur", () => {
 
   it('la garde attrape bien un identifiant', () => {
     expect(HARDCODED.test('sensor.arret_demo_prochain_depart')).toBe(true);
+    expect(HARDCODED.test('person.demo')).toBe(true);
+    expect(HARDCODED.test('device_tracker.telephone_demo')).toBe(true);
+    expect(HARDCODED.test('zone.home')).toBe(true);
     expect(HARDCODED.test('event.currentTarget')).toBe(false);
   });
 });
 
 describe('garde : les cartes sont en lecture seule', () => {
+  const FORBIDDEN = [
+    /callService/,
+    /callWS/,
+    /callApi/,
+    /sendMessage/,
+    /subscribeMessage/,
+    /subscribeEvents/,
+    // `hass.connection` ouvre la connexion WebSocket : s'y abonner ou y écrire.
+    /\.connection\b/,
+    /\bfetch\s*\(/,
+    /XMLHttpRequest/,
+    /WebSocket/,
+    // Les évènements par lesquels une carte demande au tableau de bord d'agir
+    // (action d'appui, appel de service personnalisé).
+    /hass-action/,
+    /ll-custom/,
+  ];
+
   it("aucun fichier de src/ n'appelle de service ni n'écrit vers Home Assistant", () => {
-    const FORBIDDEN = [
-      /callService/,
-      /callWS/,
-      /callApi/,
-      /sendMessage/,
-      /\bfetch\s*\(/,
-      /XMLHttpRequest/,
-      /WebSocket/,
-    ];
     for (const [file, body] of SRC()) {
       for (const re of FORBIDDEN) expect(re.test(body), `${file} : ${String(re)}`).toBe(false);
     }
+  });
+
+  it('la garde attrape bien un appel', () => {
+    const CALLS = [
+      'hass.callService("light", "turn_on")',
+      'hass.connection.subscribeMessage(cb, msg)',
+      'hass.connection.subscribeEvents(cb)',
+      'this.hass.connection',
+      "fireEvent(this, 'hass-action', {})",
+      "new CustomEvent('ll-custom')",
+    ];
+    for (const call of CALLS)
+      expect(
+        FORBIDDEN.some((re) => re.test(call)),
+        call
+      ).toBe(true);
+    expect(FORBIDDEN.some((re) => re.test('hass.states'))).toBe(false);
   });
 
   it('le type HomeAssistant du projet ne déclare pas callService', () => {
     const types = readFileSync(join('src', 'core', 'ha-types.ts'), 'utf8');
     expect(types).toMatch(/interface HomeAssistant/);
-    expect(/^\s*callService\s*\(/m.test(types)).toBe(false);
+    expect(DECLARES_CALL_SERVICE.test(types)).toBe(false);
+  });
+
+  it('la garde du type attrape une méthode, une propriété ou une option', () => {
+    expect(DECLARES_CALL_SERVICE.test('  callService(domain: string): void;')).toBe(true);
+    expect(DECLARES_CALL_SERVICE.test('  callService: (domain: string) => void;')).toBe(true);
+    expect(DECLARES_CALL_SERVICE.test('  callService?: (domain: string) => void;')).toBe(true);
+    expect(DECLARES_CALL_SERVICE.test('  states: Record<string, HassEntity>;')).toBe(false);
   });
 });
 
 describe('garde : aucun HTML brut', () => {
+  const FORBIDDEN = [
+    /unsafeHTML/,
+    /unsafeSVG/,
+    /unsafeCSS/,
+    /unsafeStatic/,
+    /lit\/directives\/unsafe-(?:html|svg)/,
+    /innerHTML/,
+    /outerHTML/,
+    /insertAdjacentHTML/,
+    /setHTMLUnsafe/,
+    /DOMParser/,
+    /createContextualFragment/,
+    /document\.write/,
+    /\beval\s*\(/,
+    /\bnew\s+Function\b/,
+    // Une valeur du serveur dans un lien ou un cadre : `javascript:` passe
+    // l'échappement de Lit, qui n'échappe que le texte.
+    /\bhref=\$\{/,
+    /\bsrcdoc=\$\{/,
+    // Les retours à la ligne passent par `white-space: pre-line`.
+    /<br\b/i,
+  ];
+
   it("src/ n'emploie ni unsafeHTML, ni unsafeSVG, ni unsafeCSS, ni innerHTML", () => {
-    const FORBIDDEN = [
-      /unsafeHTML/,
-      /unsafeSVG/,
-      /unsafeCSS/,
-      /unsafeStatic/,
-      /innerHTML/,
-      /outerHTML/,
-      /insertAdjacentHTML/,
-      /document\.write/,
-    ];
     for (const [file, body] of SRC()) {
       for (const re of FORBIDDEN) expect(re.test(body), `${file} : ${String(re)}`).toBe(false);
     }
+  });
+
+  it('la garde attrape bien une injection', () => {
+    const SNIPPETS = [
+      "import { unsafeHTML } from 'lit/directives/unsafe-html.js'",
+      "import 'lit/directives/unsafe-svg.js'",
+      'el.setHTMLUnsafe(text)',
+      'new DOMParser().parseFromString(text)',
+      'range.createContextualFragment(text)',
+      'eval(text)',
+      "new Function('return 1')",
+      'html`<a href=${url}>`',
+      'html`<iframe srcdoc=${page}>`',
+      'text.replace(/\\n/g, "<BR>")',
+    ];
+    for (const s of SNIPPETS)
+      expect(
+        FORBIDDEN.some((re) => re.test(s)),
+        s
+      ).toBe(true);
+    expect(FORBIDDEN.some((re) => re.test('html`<span>${text}</span>`'))).toBe(false);
   });
 });
 

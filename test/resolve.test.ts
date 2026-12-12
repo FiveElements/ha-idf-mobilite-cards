@@ -37,6 +37,21 @@ describe('résolution des arrêts', () => {
     expect(stopEntityOfDevice(hass(), 'dev_vide')).toBeUndefined();
   });
 
+  it("un appareil de l'intégration sans capteur « Prochain départ » n'a pas d'arrêt", () => {
+    // Le même registre porte un appareil complet : seul celui qui n'a qu'un
+    // capteur d'une autre clé de traduction reste sans arrêt.
+    const h = makeHass([
+      {
+        entity_id: 'sensor.arret_demo_b_minutes',
+        device: 'dev_gare_de_lyon',
+        translation_key: 'minutes_until_next',
+      },
+      { entity_id: A, device: 'dev_chatelet', attributes: stopAttributes() },
+    ]);
+    expect(stopEntityOfDevice(h, 'dev_chatelet')).toBe(A);
+    expect(stopEntityOfDevice(h, 'dev_gare_de_lyon')).toBeUndefined();
+  });
+
   it('accepte un appareil seul ou une liste', () => {
     expect(configuredDevices({ type: 'x', device_id: 'dev_chatelet' })).toEqual(['dev_chatelet']);
     expect(configuredDevices({ type: 'x', device_id: ['a', '', 'b'] })).toEqual(['a', 'b']);

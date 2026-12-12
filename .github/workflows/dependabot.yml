@@ -8,7 +8,9 @@ name: Dependabot
 # Les montées MAJEURES ne sont jamais fusionnées seules, quelle que soit la
 # dépendance : une majeure change une interface (une action, l'outillage, ou
 # `lit`, qui part dans le bundle que les utilisateurs installent) et se lit
-# avant de partir.
+# avant de partir. `lit` (et ses paquets `lit-*`, `@lit/*`) n'est jamais
+# fusionnée seule, même pour un correctif : elle change ce que les
+# utilisateurs installent.
 #
 # La garde porte sur l'auteur de la demande ET sur l'acteur de l'évènement :
 # si un humain pousse un commit sur la branche de Dependabot, l'acteur n'est
@@ -44,6 +46,15 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           NAMES: ${{ steps.meta.outputs.dependency-names }}
         run: |
+          set -f
+          for name in ${NAMES//,/ }; do
+            case "$name" in
+              lit | lit-* | @lit/*)
+                echo "::notice::$name part dans le bundle : relecture humaine, pas de fusion automatique"
+                exit 0
+                ;;
+            esac
+          done
           prefix="${TITLE%%:*}"
           [ "$prefix" = "$TITLE" ] && prefix="chore(deps)"
           gh pr merge --auto --squash "$PR_URL" \

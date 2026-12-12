@@ -17,7 +17,9 @@ export default defineConfig({
     // rolldown est minifiée explicitement. Mesuré : 74 ko → 62 ko (les gabarits
     // css et html de Lit gardent leurs espaces, que rien ne peut retirer sans risque).
     rolldownOptions: { external: [], output: { minify: true } },
-    target: 'es2021',
+    // ES2022, comme `lib` dans tsconfig.json : `Object.hasOwn` et `.at()`
+    // sont de l'ES2022, et rien ne les polyfille.
+    target: 'es2022',
     minify: 'oxc',
     emptyOutDir: true,
   },
