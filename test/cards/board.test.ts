@@ -325,12 +325,24 @@ describe('carte tableau des départs', () => {
   });
 
   it('« Interrogation suspendue » quand polling vaut false, sans « Aucun départ »', async () => {
-    const el = await mount({ polling: false, departures: [] });
+    const el = await mount({
+      polling: false,
+      last_update: '2026-12-12T08:30:00+00:00',
+      departures: [],
+    });
     expect(text(el)).toContain('Interrogation suspendue');
     expect(text(el)).not.toContain('Aucun départ prévu');
     const on = await mount({ polling: true, departures: [] });
     expect(text(on)).toContain('Aucun départ prévu');
     expect(text(on)).not.toContain('Interrogation suspendue');
+  });
+
+  it('pas de bandeau sans minuterie quand une automatisation garde le relevé frais', async () => {
+    const el = await mount({ polling: false, departures: [] });
+    expect(text(el)).not.toContain('Interrogation suspendue');
+    expect(text(el)).toContain('Aucun départ prévu');
+    const unknown = await mount({ polling: false, last_update: null, departures: [] });
+    expect(text(unknown)).toContain('Interrogation suspendue');
   });
 
   it('pastille « Partir dans » et horaire trop juste atténué', async () => {

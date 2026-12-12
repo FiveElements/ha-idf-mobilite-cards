@@ -2,7 +2,13 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../localize';
 import { baseStyles } from '../core/ui/styles';
 import { IdfBaseCard, type GridOptions } from '../core/base-card';
-import { clampInt, filterDepartures, staleDeparture, upcoming } from '../core/departures';
+import {
+  clampInt,
+  filterDepartures,
+  pollingSuspended,
+  staleDeparture,
+  upcoming,
+} from '../core/departures';
 import {
   boolField,
   configForm,
@@ -176,7 +182,7 @@ export class IdfMobiliteNextCard extends IdfBaseCard<NextConfig> {
     if (!first) {
       return html`<div class="tile">
         <div class="top"><span class="name">${name}</span></div>
-        ${notices}${data.polling ? notice(t('next.no_departure')) : nothing}
+        ${notices}${pollingSuspended(data, ctx.now) ? nothing : notice(t('next.no_departure'))}
       </div>`;
     }
     const status = lineStatus(first, data.messages, data.departures, data.errors);

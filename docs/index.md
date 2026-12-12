@@ -71,7 +71,7 @@ garde une ancienne surcharge.
 | *Chargement…* | Le capteur est inscrit mais pas encore chargé, pendant la première minute de la carte (démarrage de Home Assistant) |
 | *Données PRIM indisponibles* | Le capteur existe mais est indisponible (intégration en échec, API injoignable) ; la carte trafic l'écrit sous la forme *« arrêt » : données PRIM indisponibles…* |
 | *Données de 09:52 : mise à jour en échec* | Un quai de l'arrêt n'a pas répondu au dernier relevé (l'intégration garde ses passages encore à venir), ou le dernier relevé date de plus de 20 minutes ; les horaires concernés passent en italique atténué |
-| *Interrogation suspendue…* | L'intégration a suspendu l'interrogation de l'arrêt (attribut `polling` à `false`) : rien n'est actualisé |
+| *Interrogation suspendue…* | L'intégration n'interroge plus l'arrêt d'elle-même (attribut `polling` à `false`) et le dernier relevé date de plus de 20 min. Une automatisation qui appelle `homeassistant.update_entity` garde l'arrêt frais : le bandeau ne paraît pas |
 | *Aucun départ prévu* | Les données sont là, la liste est vide (fin de service) |
 
 Le texte brut d'une erreur n'est jamais affiché : il peut contenir des
@@ -91,7 +91,7 @@ s'affiche comme avant.
 | `walk` (`minutes`, `distance_m`) | « 7 min à pied » à côté du nom de l'arrêt | Rien |
 | `traffic_status` (arrêt et `lines[]`) | État du trafic affiché | Déduit des messages |
 | `messages[].category`, `scope` | « Interrompu » pour `interrupted`, icône d'ascenseur pour `equipment`, mention « À cet arrêt » ou « Tout le réseau » | Effet `NO_SERVICE` et sévérité |
-| `polling` | Bandeau « Interrogation suspendue » | Interrogation supposée active |
+| `polling` | Bandeau « Interrogation suspendue » si le relevé a plus de 20 min | Interrogation supposée active |
 
 Si l'intégration publie un contrat plus récent que v1, la carte s'affiche
 quand même et le dit une fois dans la console du navigateur.

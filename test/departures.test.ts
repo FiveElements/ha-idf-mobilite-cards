@@ -6,6 +6,7 @@ import {
   failedQuays,
   filterDepartures,
   isStale,
+  pollingSuspended,
   staleDeparture,
   upcoming,
 } from '../src/core/departures';
@@ -148,6 +149,15 @@ describe('horaires non actualisés', () => {
     const old = new Date(NOW - STALE_AFTER_MS - 1000).toISOString();
     expect(isStale(stop({ last_update: old }), NOW)).toBe(true);
     expect(isStale(stop({ last_update: 'n/a' }), NOW)).toBe(false);
+  });
+
+  it('pollingSuspended : sans minuterie, seulement si le relevé vieillit ou est inconnu', () => {
+    const fresh = new Date(NOW).toISOString();
+    const old = new Date(NOW - STALE_AFTER_MS - 1000).toISOString();
+    expect(pollingSuspended(stop({ polling: true, last_update: old }), NOW)).toBe(false);
+    expect(pollingSuspended(stop({ polling: false, last_update: fresh }), NOW)).toBe(false);
+    expect(pollingSuspended(stop({ polling: false, last_update: old }), NOW)).toBe(true);
+    expect(pollingSuspended(stop({ polling: false, last_update: null }), NOW)).toBe(true);
   });
 
   it('staleDeparture ne marque que les passages du quai en échec', () => {

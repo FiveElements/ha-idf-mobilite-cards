@@ -4,6 +4,7 @@ import { IdfBaseCard, type GridOptions } from '../core/base-card';
 import {
   boardRows,
   clampInt,
+  pollingSuspended,
   staleDeparture,
   upcoming,
   type BoardRow,
@@ -319,7 +320,7 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
     const stale = staleDeparture(data, ctx.now);
     const notices = this.stateNotices(data, ctx);
     // Interrogation suspendue : son bandeau dit déjà pourquoi rien ne s'affiche.
-    const empty = data.polling ? notice(t('board.no_departure')) : nothing;
+    const empty = pollingSuspended(data, ctx.now) ? nothing : notice(t('board.no_departure'));
     return html`<div class="section">
       ${header}${notices} ${rows.length ? rows.map((r) => this.row(ctx, r, stale)) : empty}
       ${c.show_messages === false ? nothing : this.banner(ctx, stop.entityId ?? stop.ref, data)}

@@ -213,7 +213,7 @@ describe('tuile prochain passage', () => {
     const off = await mountCard(
       'idf-mobilite-next-card',
       { device_id: 'dev_chatelet' },
-      hass({ polling: false, departures: [] })
+      hass({ polling: false, last_update: '2026-12-12T08:30:00+00:00', departures: [] })
     );
     expect(text(off)).toContain('Interrogation suspendue');
     expect(text(off)).not.toContain('Aucun passage prévu');
