@@ -14,7 +14,7 @@ import {
   type ConfigForm,
 } from '../core/editor';
 import type { HomeAssistant } from '../core/ha-types';
-import { isStale, pollingSuspended } from '../core/departures';
+import { pollingSuspended, showsStale, syncOff } from '../core/departures';
 import { parseLine } from '../core/parse';
 import { firstStopDevice, resolveStops } from '../core/resolve';
 import { compareLines, lineStatus, messagesForLine, type TrafficStatus } from '../core/traffic';
@@ -100,9 +100,15 @@ function trafficRows(
 /**
  * Un arrêt a-t-il un bandeau en tête ? Introuvable, indisponible ou en
  * chargement, interrogation suspendue, ou relevé périmé (`stateNotices`).
+ * Le bandeau de synchronisation désactivée, unique, se compte à part
+ * (`syncBanners`).
  */
 export const hasBanner = (s: StopView, now: number): boolean =>
-  !s.data || pollingSuspended(s.data, now) || isStale(s.data, now);
+  !s.data || pollingSuspended(s.data, now) || showsStale(s.data, now);
+
+/** 1 si un arrêt a sa synchronisation désactivée (un bandeau pour la carte), sinon 0. */
+export const syncBanners = (stops: readonly StopView[]): number =>
+  stops.some((s) => s.data !== undefined && syncOff(s.data)) ? 1 : 0;
 
 /**
  * Les bandeaux de tête d'une carte qui liste des lignes. Un arrêt introuvable
@@ -110,7 +116,9 @@ export const hasBanner = (s: StopView, now: number): boolean =>
  * messages manquent, et la carte ne doit pas conclure « Trafic normal » ni
  * « Aucun incident » à sa place. Un arrêt dont l'interrogation est suspendue
  * et le relevé ancien l'est aussi : ses messages vieillissent ; un relevé
- * périmé a le bandeau commun aux cartes (`stateNotices` du socle).
+ * périmé a le bandeau commun aux cartes (`stateNotices` du socle). Une
+ * synchronisation désactivée n'a pas de ligne par arrêt : la carte pose le
+ * bandeau unique du socle (`syncNotice`) devant.
  * Toute nouvelle branche se reporte dans `hasBanner` (`getCardSize`).
  */
 export function stopProblems(
@@ -248,12 +256,17 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
     const now = Date.now();
     const stops = resolveStops(hass, config);
     const shown =
-      trafficRows(stops, config, now).rows.length + stops.filter((s) => hasBanner(s, now)).length;
+      trafficRows(stops, config, now).rows.length +
+      stops.filter((s) => hasBanner(s, now)).length +
+      syncBanners(stops);
     return shown ? 1 + Math.ceil(shown * 0.8) : 3;
   }
 
   protected renderBody(ctx: RenderCtx<TrafficConfig>): TemplateResult {
-    const problems = stopProblems(ctx, (data) => this.stateNotices(data, ctx));
+    const problems = [
+      ...this.syncNotice(ctx),
+      ...stopProblems(ctx, (data) => this.stateNotices(data, ctx)),
+    ];
     const { known, rows } = trafficRows(ctx.stops, ctx.config, ctx.now);
     if (known === 0) {
       return problems.length ? html`${problems}` : notice(t('traffic_card.no_line'));

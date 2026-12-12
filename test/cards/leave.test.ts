@@ -7,6 +7,13 @@ import { $, $$, mountCard, text } from '../fixtures/mount';
 
 const TAG = 'idf-mobilite-leave-card';
 const A = 'sensor.arret_demo_prochain_depart';
+/** Synchronisation désactivée (intégration v0.5) : l'arrêt n'est plus relevé. */
+const SYNC_OFF = {
+  polling: false,
+  interest: 'suspended',
+  interest_reason: 'sync_off',
+  sync_mode: 'off',
+};
 const hass = (attributes: Record<string, unknown> = {}, state?: string) =>
   makeHass([
     { entity_id: A, device: 'dev_chatelet', state, attributes: stopAttributes(attributes) },
@@ -227,6 +234,50 @@ describe('carte « Partir maintenant »', () => {
     });
     expect(text(off)).toContain('Interrogation suspendue');
     expect(text(off)).not.toContain('Aucun départ atteignable');
+  });
+
+  it('synchronisation désactivée : bandeau neutre à la place de « Interrogation suspendue »', async () => {
+    const el = await mount({
+      ...SYNC_OFF,
+      walk: WALK,
+      last_update: '2026-12-12T08:30:00+00:00',
+      departures: [],
+    });
+    expect($$(el, '.empty.sync-off').map((e) => e.textContent)).toEqual([
+      'Synchronisation désactivée : horaires et messages ne sont pas actualisés (données de 09:30)',
+    ]);
+    expect(text(el)).not.toContain('Interrogation suspendue');
+    expect(text(el)).not.toContain('Aucun départ atteignable');
+    expect($(el, '.empty.stale')).toBeNull();
+  });
+
+  it('marche publiée sans minutes : « Temps de marche indisponible », pas une erreur', async () => {
+    const unknown = await Promise.all(
+      [{ minutes: null, distance_m: null }, { distance_m: 580 }].map((walk) =>
+        mount({ walk, departures: [dep('m14', 12)] })
+      )
+    );
+    for (const el of unknown) {
+      expect($$(el, '.empty').map((e) => e.textContent)).toEqual(['Temps de marche indisponible']);
+      expect(text(el)).not.toContain('Trajet à pied non configuré');
+      expect($(el, '.problem')).toBeNull();
+    }
+    // Les heures conseillées publiées servent encore.
+    const leave = await mount({
+      walk: { minutes: null, distance_m: null },
+      departures: [dep('m14', 12, { leave_at: inMinutes(4) })],
+    });
+    expect(visible(leave)).toBe('Partir dans 4 min');
+    expect(text(leave)).toContain('Temps de marche indisponible');
+    // Attribut absent ou nul : la configuration manque, comme avant.
+    const absent = await Promise.all([
+      mount({ departures: [dep('m14', 12)] }),
+      mount({ walk: null, departures: [dep('m14', 12)] }),
+    ]);
+    for (const el of absent) {
+      expect(text(el)).toContain("Trajet à pied non configuré dans l'intégration");
+      expect(text(el)).not.toContain('Temps de marche indisponible');
+    }
   });
 
   it('introuvable, indisponible, chargement', async () => {

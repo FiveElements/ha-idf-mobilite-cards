@@ -154,7 +154,7 @@ absentes (intégration v0.1), la carte retombe sur sa propre logique.
 |---|---|---|
 | `departures[].running` | `isRunning` (`time.ts`) | les statuts `cancelled`, `departed`, `missed`, `notExpected` |
 | `departures[].leave_at` | `leaveLabel` (`time.ts`), `leaveChip` (`parts.ts`), carte « Partir maintenant » (`reachable`, `leave.ts`) | rien d'affiché ; « Trajet à pied non configuré » sans `walk` |
-| `walk` (`minutes`, `distance_m`, `margin`, `warn_before`) | en-tête d'arrêt du tableau et de « Partir maintenant » ; `warn_before` : seuil d'alerte de « Partir maintenant » | rien d'affiché ; seuil de 5 min (`WARN_BEFORE`) |
+| `walk` (`minutes`, `distance_m`, `margin`, `warn_before`) | en-tête d'arrêt du tableau et de « Partir maintenant » ; `warn_before` : seuil d'alerte de « Partir maintenant » | rien d'affiché ; seuil de 5 min (`WARN_BEFORE`). Un objet publié sans valeur utilisable reste un objet (`minutes: null`) après `parse.ts` ; seul un attribut absent ou nul donne `null` |
 | `traffic_status` (arrêt) et `lines[].traffic_status` | `stopStatus`, `lineStatus` (`traffic.ts`) ; la tuile cherche la ligne dans `lines` | déduit des messages ; aussi pour un `stop` qu'aucun message n'interrompt |
 | `messages[].category`, `scope` | `trafficStatus`, `messageList` | effet `NO_SERVICE` et sévérité |
 | `polling` | `stateNotices` (socle) | interrogation supposée active |
@@ -277,7 +277,17 @@ français), ne rend un `<h2>` que s'il y a un titre, rend une carte vide de la
 hauteur de `getCardSize()` tant que `hass` manque, et tient une zone
 `aria-live` qui lit l'état du trafic de chaque arrêt quand il change (jamais
 les horaires). `stateNotices` fabrique les bandeaux « Interrogation
-suspendue » et « mise à jour en échec », communs aux cartes.
+suspendue » et « mise à jour en échec », communs aux cartes. Un arrêt dont
+la synchronisation est désactivée (`sync_mode: off`, `syncOff` dans
+`departures.ts`) n'a ni l'un ni l'autre pour un relevé seulement ancien (un
+quai en échec reste signalé, `showsStale`) : `syncNotice` pose à la place
+**un seul** bandeau neutre par carte (classe `state sync-off`, pastille
+`--idf-info`), « Synchronisation désactivée : horaires et messages ne sont
+pas actualisés (données de HH:MM) », à l'heure du plus ancien relevé des
+arrêts concernés. Tableau, tuile, trafic, réseau et « Partir maintenant »
+l'appellent ; la carte collecte non. Sans `sync_mode` (intégration < v0.5),
+ou en `on` / `timed`, rien ne change. Sous l'un ou l'autre bandeau
+(`paused`), « Aucun départ prévu » ne s'affiche pas.
 
 Les options par défaut d'une carte vivent dans une constante
 (`BOARD_DEFAULTS`, `NEXT_DEFAULTS`, `TRAFFIC_DEFAULTS`, `NETWORK_DEFAULTS`, `COLLECT_DEFAULTS`…) lue par `defaults()`
@@ -344,8 +354,10 @@ cette minute, puis le passage suivant. Le décompte vient de `leaveLabel`
 inférieur ou égal à `walk.warn_before` (5 min sans lui) : bordure et texte
 en `--idf-warn`, doublés d'un `.sr-only` ; la pulsation n'existe que sous
 `prefers-reduced-motion: no-preference`. Sans `walk` ni aucun `leave_at`,
-« Trajet à pied non configuré dans l'intégration » ; sinon, sans passage
-atteignable, « Aucun départ atteignable ».
+« Trajet à pied non configuré dans l'intégration » ; un `walk` publié sans
+minutes donne « Temps de marche indisponible » (neutre), et les `leave_at`
+publiés servent encore ; sinon, sans passage atteignable, « Aucun départ
+atteignable ».
 La carte réseau partage ses bandeaux et ses rangées avec la carte trafic
 (`stopProblems`, `lineRow`, `hasBanner` de `traffic.ts`). Elle fusionne les
 lignes de tous les arrêts par `line_id`, sinon `line_ref`, garde le pire des

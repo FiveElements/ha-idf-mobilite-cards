@@ -2,7 +2,7 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../localize';
 import { baseStyles } from '../core/ui/styles';
 import { IdfBaseCard, type GridOptions } from '../core/base-card';
-import { clampInt, pollingSuspended, staleDeparture, upcoming } from '../core/departures';
+import { clampInt, paused, staleDeparture, upcoming } from '../core/departures';
 import {
   configForm,
   deviceField,
@@ -229,11 +229,17 @@ export class IdfMobiliteLeaveCard extends IdfBaseCard<LeaveConfig> {
         ${head}${notice(ctx.loading && stop.pending ? t('common.loading') : t('common.unavailable'))}
       </div>`;
     }
-    const notices = this.stateNotices(data, ctx);
+    const notices = [...this.syncNotice(ctx), ...this.stateNotices(data, ctx)];
+    // Marche publiée sans minutes utilisables : l'intégration n'a pas su la
+    // calculer. Ce n'est pas une erreur de configuration, et les heures
+    // conseillées publiées (`leave_at`) servent encore.
+    const walkUnknown = data.walk !== null && data.walk.minutes === null;
+    const walkNote = walkUnknown ? notice(t('leave_card.walk_unknown')) : nothing;
     // Intégration v0.1, ou trajet à pied désactivé : rien à décompter. Ce
     // n'est pas une erreur, la carte dit seulement ce qui manque.
-    if (data.walk === null && data.departures.every((d) => d.leave_at === null)) {
-      return html`<div class="lv">${head}${notices}${notice(t('leave_card.no_walk'))}</div>`;
+    if ((data.walk === null || walkUnknown) && data.departures.every((d) => d.leave_at === null)) {
+      const missing = walkUnknown ? walkNote : notice(t('leave_card.no_walk'));
+      return html`<div class="lv">${head}${notices}${missing}</div>`;
     }
     // Les passages qu'on peut encore attraper à pied : qui roulent, pas
     // dépassés, et dont l'heure de départ conseillée n'est pas passée.
@@ -243,7 +249,7 @@ export class IdfMobiliteLeaveCard extends IdfBaseCard<LeaveConfig> {
     const target = deps[0];
     if (!target) {
       return html`<div class="lv">
-        ${head}${notices}${pollingSuspended(data, ctx.now) ? nothing : notice(t('leave_card.none'))}
+        ${head}${notices}${walkNote}${paused(data, ctx.now) ? nothing : notice(t('leave_card.none'))}
       </div>`;
     }
     // Décompté dans le navigateur, minutes arrondies vers le bas comme la
@@ -256,7 +262,7 @@ export class IdfMobiliteLeaveCard extends IdfBaseCard<LeaveConfig> {
     const stale = staleDeparture(data, ctx.now);
     const following = deps.slice(1, 1 + clampInt(ctx.config.count, 0, 4, LEAVE_DEFAULTS.count));
     return html`<div class="lv">
-      ${head}${notices}
+      ${head}${notices}${walkNote}
       <div class="target ${urgent ? 'urgent' : ''}">
         <div class="count">
           ${n > 0 ? t('leave.in', { n }) : t('leave.now')}${urgent ? srOnly(`, ${t('leave_card.alert')}`) : nothing}

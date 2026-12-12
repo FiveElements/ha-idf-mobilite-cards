@@ -4,7 +4,7 @@ import { IdfBaseCard, type GridOptions } from '../core/base-card';
 import {
   boardRows,
   clampInt,
-  pollingSuspended,
+  paused,
   staleDeparture,
   upcoming,
   type BoardRow,
@@ -283,7 +283,8 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
   }
 
   protected renderBody(ctx: RenderCtx<BoardConfig>): TemplateResult {
-    return html`${ctx.stops.map((stop) => this.section(ctx, stop))}`;
+    // Synchronisation désactivée : un bandeau pour la carte, pas un par arrêt.
+    return html`${this.syncNotice(ctx)}${ctx.stops.map((stop) => this.section(ctx, stop))}`;
   }
 
   private section(ctx: RenderCtx<BoardConfig>, stop: StopView): TemplateResult {
@@ -328,8 +329,8 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
     );
     const stale = staleDeparture(data, ctx.now);
     const notices = this.stateNotices(data, ctx);
-    // Interrogation suspendue : son bandeau dit déjà pourquoi rien ne s'affiche.
-    const empty = pollingSuspended(data, ctx.now) ? nothing : notice(t('board.no_departure'));
+    // Interrogation suspendue ou synchronisation désactivée : son bandeau dit déjà pourquoi rien ne s'affiche.
+    const empty = paused(data, ctx.now) ? nothing : notice(t('board.no_departure'));
     return html`<div class="section">
       ${header}${notices} ${rows.length ? rows.map((r) => this.row(ctx, r, stale)) : empty}
       ${c.show_messages === false ? nothing : this.banner(ctx, stop.entityId ?? stop.ref, data)}

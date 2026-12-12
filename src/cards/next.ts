@@ -2,13 +2,7 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../localize';
 import { baseStyles } from '../core/ui/styles';
 import { IdfBaseCard, type GridOptions } from '../core/base-card';
-import {
-  clampInt,
-  filterDepartures,
-  pollingSuspended,
-  staleDeparture,
-  upcoming,
-} from '../core/departures';
+import { clampInt, filterDepartures, paused, staleDeparture, upcoming } from '../core/departures';
 import {
   boolField,
   configForm,
@@ -178,11 +172,11 @@ export class IdfMobiliteNextCard extends IdfBaseCard<NextConfig> {
       c.destination
     );
     const first = deps[0];
-    const notices = this.stateNotices(data, ctx);
+    const notices = [...this.syncNotice(ctx), ...this.stateNotices(data, ctx)];
     if (!first) {
       return html`<div class="tile">
         <div class="top"><span class="name">${name}</span></div>
-        ${notices}${pollingSuspended(data, ctx.now) ? nothing : notice(t('next.no_departure'))}
+        ${notices}${paused(data, ctx.now) ? nothing : notice(t('next.no_departure'))}
       </div>`;
     }
     // L'état publié de la ligne (`lines[].traffic_status`) est porté par

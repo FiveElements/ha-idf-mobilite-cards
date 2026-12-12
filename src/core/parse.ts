@@ -69,9 +69,11 @@ const trafficKey = (v: unknown): TrafficKey | undefined =>
 
 function parseWalk(v: unknown): WalkInfo | null {
   if (!isRecord(v)) return null;
+  // Un objet publié reste un objet, même sans valeur utilisable : « Partir
+  // maintenant » dit alors « Temps de marche indisponible », et non
+  // « Trajet à pied non configuré ». Seul un attribut absent ou nul donne `null`.
   const minutes = numOrNull(v.minutes);
   const distance = numOrNull(v.distance_m);
-  if (minutes === null && distance === null) return null;
   // `margin` et `warn_before` : une clé absente ou illisible reste absente,
   // comme les autres clés v1 (un objet d'une intégration plus ancienne garde sa forme).
   const margin = numOrNull(v.margin);

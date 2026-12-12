@@ -47,7 +47,7 @@ puis « Partez maintenant ». Elle vise le premier passage affiché qu'on peut
 encore attraper à pied ; si aucun ne l'est, rien ne s'affiche. Le décompte
 se fait dans le navigateur, sans requête.
 
-Une interrogation suspendue ou des horaires non actualisés sont signalés
-comme sur le [tableau des départs](tableau-des-departs.md#donnees-non-actualisees).
+Une interrogation suspendue, une synchronisation désactivée ou des horaires
+non actualisés sont signalés comme sur le [tableau des départs](tableau-des-departs.md#donnees-non-actualisees).
 
 La tuile occupe une demi-largeur dans une vue en sections.

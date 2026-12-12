@@ -25,7 +25,7 @@ import {
 } from '../core/traffic';
 import type { IdfCardConfig, LineInfo, RenderCtx, StopView, TrafficMessage } from '../core/types';
 import { lineText, messageList, modeOf, notice } from '../core/ui/parts';
-import { IdfMobiliteTrafficCard, hasBanner, lineRow, stopProblems } from './traffic';
+import { IdfMobiliteTrafficCard, hasBanner, lineRow, stopProblems, syncBanners } from './traffic';
 
 export const TAG = 'idf-mobilite-network-card';
 
@@ -239,12 +239,16 @@ export class IdfMobiliteNetworkCard extends IdfBaseCard<NetworkConfig> {
       shown.length +
       byMode(shown).length * 0.5 +
       stops.filter((s) => hasBanner(s, now)).length +
+      syncBanners(stops) +
       (config.show_messages !== false && network.length > 0 ? 1 : 0);
     return 1 + Math.ceil(units * 0.8);
   }
 
   protected renderBody(ctx: RenderCtx<NetworkConfig>): TemplateResult {
-    const problems = stopProblems(ctx, (data) => this.stateNotices(data, ctx));
+    const problems = [
+      ...this.syncNotice(ctx),
+      ...stopProblems(ctx, (data) => this.stateNotices(data, ctx)),
+    ];
     const { rows, network } = networkView(ctx.stops, ctx.now);
     if (rows.length === 0) {
       return problems.length ? html`${problems}` : notice(t('network_card.no_line'));

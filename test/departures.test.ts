@@ -6,8 +6,11 @@ import {
   failedQuays,
   filterDepartures,
   isStale,
+  paused,
   pollingSuspended,
+  showsStale,
   staleDeparture,
+  syncOff,
   upcoming,
 } from '../src/core/departures';
 import { parseDeparture, parseStop } from '../src/core/parse';
@@ -158,6 +161,30 @@ describe('horaires non actualisés', () => {
     expect(pollingSuspended(stop({ polling: false, last_update: fresh }), NOW)).toBe(false);
     expect(pollingSuspended(stop({ polling: false, last_update: old }), NOW)).toBe(true);
     expect(pollingSuspended(stop({ polling: false, last_update: null }), NOW)).toBe(true);
+  });
+
+  it('synchronisation désactivée : ni « interrogation suspendue » ni relevé simplement ancien', () => {
+    const old = new Date(NOW - STALE_AFTER_MS - 1000).toISOString();
+    const pause = { polling: false, interest: 'suspended', last_update: old };
+    const off = stop({ ...pause, sync_mode: 'off' });
+    expect(syncOff(off)).toBe(true);
+    expect(pollingSuspended(off, NOW)).toBe(false);
+    expect(paused(off, NOW)).toBe(true);
+    expect(isStale(off, NOW)).toBe(true);
+    expect(showsStale(off, NOW)).toBe(false);
+    // Un vrai quai en échec reste signalé.
+    expect(
+      showsStale(stop({ ...pause, sync_mode: 'off', errors: [`${QUAY}: PrimError`] }), NOW)
+    ).toBe(true);
+    // Sans sync_mode (intégration < v0.5), ou en « on » / « timed » : comme avant.
+    for (const extra of [{}, { sync_mode: 'on' }, { sync_mode: 'timed' }]) {
+      const data = stop({ ...pause, ...extra });
+      expect(syncOff(data)).toBe(false);
+      expect(pollingSuspended(data, NOW)).toBe(true);
+      expect(paused(data, NOW)).toBe(true);
+      expect(showsStale(data, NOW)).toBe(true);
+    }
+    expect(paused(stop({}), NOW)).toBe(false);
   });
 
   it('staleDeparture ne marque que les passages du quai en échec', () => {

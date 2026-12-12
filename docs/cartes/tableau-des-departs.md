@@ -87,6 +87,15 @@ ancien, un bandeau « Interrogation suspendue » remplace « Aucun départ
 prévu ». Des relevés déclenchés par une automatisation
 (`homeassistant.update_entity`) n'affichent pas ce bandeau.
 
+Si la synchronisation de l'arrêt est désactivée dans l'intégration (pause
+voulue, par exemple hors de la plage du matin), la carte n'affiche ni
+« Interrogation suspendue » ni « mise à jour en échec » pour un relevé
+simplement ancien : un seul bandeau neutre, en tête de carte même avec
+plusieurs arrêts concernés, dit « Synchronisation désactivée : horaires et
+messages ne sont pas actualisés (données de 07:58) », à l'heure du plus
+ancien relevé de ces arrêts. Les horaires anciens restent en italique
+atténué, et un quai en échec reste signalé.
+
 ## Le bandeau des messages
 
 Sous chaque arrêt, un bandeau nomme les lignes touchées par un message

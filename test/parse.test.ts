@@ -90,9 +90,20 @@ describe('relecture des attributs', () => {
     const data = parseStop(
       entity({ contract_version: '1', polling: 'non', walk: { minutes: -3, distance_m: 'x' } })
     );
-    expect(data).toMatchObject({ contractVersion: null, polling: true, walk: null });
+    // Une marche publiée sans valeur utilisable reste un objet : « Temps de marche indisponible ».
+    expect(data).toMatchObject({
+      contractVersion: null,
+      polling: true,
+      walk: { minutes: null, distance_m: null },
+    });
     expect('trafficStatus' in parseStop(entity({ traffic_status: 'rouge' }))).toBe(false);
     expect(parseStop(entity({ walk: [] })).walk).toBeNull();
+    expect(parseStop(entity({ walk: null })).walk).toBeNull();
+    expect(parseStop(entity({})).walk).toBeNull();
+    expect(parseStop(entity({ walk: { minutes: null, distance_m: null } })).walk).toEqual({
+      minutes: null,
+      distance_m: null,
+    });
     expect(parseStop(entity({ walk: { distance_m: 400 } })).walk).toEqual({
       minutes: null,
       distance_m: 400,
