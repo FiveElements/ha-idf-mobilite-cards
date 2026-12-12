@@ -1,7 +1,7 @@
 import { t } from '../localize';
 import type { Departure, LineInfo, StopData, TrafficKey, TrafficMessage } from './types';
-import { NETWORK_PREFIX, failedQuays } from './departures';
-import { isGone, isRunning } from './time';
+import { NETWORK_PREFIX, failedQuays, trafficUnverified } from './departures';
+import { isExpired, isGone, isRunning } from './time';
 
 export type { TrafficKey };
 
@@ -49,12 +49,20 @@ function messageKey(m: TrafficMessage): TrafficKey {
   return m.effect === 'NO_SERVICE' && m.category === null ? 'stop' : 'warn';
 }
 
+/** Les messages encore valides à `now` : un message expiré (`isExpired`) est écarté. */
+export const currentMessages = (
+  messages: readonly TrafficMessage[],
+  now: number
+): TrafficMessage[] => messages.filter((m) => !isExpired(m, now));
+
 /**
  * L'état d'une ligne d'après ses messages, du plus grave au plus léger :
- * interrompu, perturbé, information, normal (aucun message).
+ * interrompu, perturbé, information, normal (aucun message). Avec `now`,
+ * les messages expirés ne comptent pas.
  */
-export function trafficStatus(messages: readonly TrafficMessage[]): TrafficStatus {
-  return status(messages.map(messageKey).reduce<TrafficKey>(worst, 'ok'));
+export function trafficStatus(messages: readonly TrafficMessage[], now?: number): TrafficStatus {
+  const current = now === undefined ? messages : currentMessages(messages, now);
+  return status(current.map(messageKey).reduce<TrafficKey>(worst, 'ok'));
 }
 
 /**
@@ -79,24 +87,29 @@ const isLineError = (e: string): boolean => {
 
 /**
  * L'état d'un arrêt : celui publié par l'intégration s'il tient, sinon celui
- * déduit des messages.
+ * déduit des messages encore valides (`now`, sinon l'heure courante).
  *
  * - « Trafic normal » alors que les messages d'une ligne n'ont pas pu être
- *   récupérés : « État inconnu », que la zone d'annonce ne lise jamais
- *   « Trafic normal » à tort.
+ *   récupérés, ou que l'arrêt n'a pas de relevé récent et sa synchronisation
+ *   est désactivée (`trafficUnverified`) : « État inconnu », que la zone
+ *   d'annonce ne lise jamais « Trafic normal » à tort.
  * - Avec `now` : interrompu, mais chaque ligne visée par une interruption a
  *   encore un passage temps réel qui roule (`lineStatus`) : « Interruption
  *   partielle », comme la tuile et la carte trafic.
  */
 export function stopStatus(data: StopData, now?: number): TrafficStatus {
-  const key = published(data.trafficStatus, data.messages);
-  if (key === 'ok' && data.errors.some(isLineError)) return status('unknown');
+  const at = now ?? Date.now();
+  const messages = currentMessages(data.messages, at);
+  const key = published(data.trafficStatus, messages);
+  if (key === 'ok' && (data.errors.some(isLineError) || trafficUnverified(data, at))) {
+    return status('unknown');
+  }
   if (key === 'stop' && now !== undefined) {
     const known = new Map<string, LineInfo>();
     for (const l of [...data.lines, ...data.departures]) {
       if (l.line_id && !known.has(l.line_id)) known.set(l.line_id, l);
     }
-    const cuts = data.messages.filter((m) => messageKey(m) === 'stop');
+    const cuts = messages.filter((m) => messageKey(m) === 'stop');
     const partial =
       cuts.length > 0 &&
       cuts.every(
@@ -106,7 +119,7 @@ export function stopStatus(data: StopData, now?: number): TrafficStatus {
             const line = known.get(id);
             return (
               line !== undefined &&
-              lineStatus(line, data.messages, data.departures, data.errors, now).key !== 'stop'
+              lineStatus(line, messages, data.departures, data.errors, now).key !== 'stop'
             );
           })
       );
@@ -131,8 +144,11 @@ export const lineFailed = (errors: readonly string[], lineId: string): boolean =
  * - L'état publié par l'intégration (`traffic_status`, contrat v1) prime,
  *   sauf un « stop » qu'aucun message de la ligne n'interrompt ; sans lui,
  *   il est déduit des messages.
+ * - Les messages expirés à `now` ne comptent pas.
  * - Aucun message et une récupération en échec : « État inconnu », jamais
- *   « Trafic normal ».
+ *   « Trafic normal ». De même pour un normal que rien ne vérifie
+ *   (`unverified` : aucun arrêt de la ligne n'a de relevé fiable, voir
+ *   `trafficUnverified`).
  * - Interrompu alors qu'un passage suivi en temps réel de cette ligne roule
  *   encore à l'arrêt : « Interruption partielle ». Navitia vise souvent un
  *   tronçon ; afficher « interrompu » à côté d'un bus à 2 min ferait douter de
@@ -144,11 +160,13 @@ export function lineStatus(
   messages: readonly TrafficMessage[],
   departures: readonly Departure[] = [],
   errors: readonly string[] = [],
-  now: number = Date.now()
+  now: number = Date.now(),
+  unverified = false
 ): TrafficStatus {
-  const own = messagesForLine(messages, line.line_id);
+  const own = messagesForLine(currentMessages(messages, now), line.line_id);
   let key = published(line.traffic_status, own);
   if (key === 'ok' && own.length === 0 && lineFailed(errors, line.line_id)) key = 'unknown';
+  if (key === 'ok' && unverified) key = 'unknown';
   const failed = failedQuays(errors);
   if (
     key === 'stop' &&

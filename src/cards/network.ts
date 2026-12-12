@@ -13,7 +13,7 @@ import {
   type ConfigForm,
 } from '../core/editor';
 import type { HomeAssistant } from '../core/ha-types';
-import { parseLine } from '../core/parse';
+import { trafficUnverified } from '../core/departures';
 import { resolveStops } from '../core/resolve';
 import {
   lineStatus,
@@ -25,7 +25,14 @@ import {
 } from '../core/traffic';
 import type { IdfCardConfig, LineInfo, RenderCtx, StopView, TrafficMessage } from '../core/types';
 import { lineText, messageList, modeOf, notice } from '../core/ui/parts';
-import { IdfMobiliteTrafficCard, hasBanner, lineRow, stopProblems, syncBanners } from './traffic';
+import {
+  IdfMobiliteTrafficCard,
+  collectLines,
+  hasBanner,
+  lineRow,
+  stopProblems,
+  syncBanners,
+} from './traffic';
 
 export const TAG = 'idf-mobilite-network-card';
 
@@ -47,12 +54,9 @@ export const NETWORK_DEFAULTS = {
  */
 const GROUPS = ['metro', 'rer', 'rail', 'tram', 'bus', 'cable'].map((k) => t(`mode.${k}`));
 
-/** Un message, quel que soit l'arrêt qui le publie : son identifiant, sinon titre et texte. */
-const messageKey = (m: TrafficMessage): string => m.id || `${m.title}|${m.text}`;
-
 /** Une ligne du réseau suivi, fusionnée entre arrêts. */
 interface NetworkRow {
-  /** `line_id`, sinon `line_ref` : deux lignes inconnues ne fusionnent pas. */
+  /** `line_id` : une ligne sans identifiant est écartée, comme dans la carte trafic. */
   key: string;
   line: LineInfo;
   status: TrafficStatus;
@@ -60,59 +64,32 @@ interface NetworkRow {
   group: string;
 }
 
-/** Vrai si `next` est plus grave que `current` ; à gravité égale, l'interruption partielle l'emporte. */
-const graver = (next: TrafficStatus, current: TrafficStatus): boolean =>
-  worst(current.key, next.key) !== current.key ||
-  (next.key === current.key && next.label === t('traffic.partial'));
-
 /**
  * Les lignes de tous les arrêts exploitables, fusionnées par `line_id`
- * (repli `line_ref`), chacune avec le pire des états calculés arrêt par
- * arrêt et ses messages sans doublon ; puis les messages de portée réseau,
- * sans doublon entre arrêts. Un arrêt sans attribut `lines` retrouve ses
- * lignes dans ses départs, comme la carte trafic.
+ * (`collectLines`, comme la carte trafic) : l'état d'une ligne se calcule
+ * sur la réunion des messages, départs et erreurs de tous ses arrêts, et
+ * vaut donc celui qu'affiche la carte trafic. Puis les messages de portée
+ * réseau, sans doublon entre arrêts. Les messages expirés à `now` sont écartés.
  */
 export function networkView(
   stops: readonly StopView[],
   now: number
 ): { rows: NetworkRow[]; network: TrafficMessage[] } {
-  const merged = new Map<string, { row: NetworkRow; msgs: Map<string, TrafficMessage> }>();
-  const network = new Map<string, TrafficMessage>();
-  for (const stop of stops) {
-    const data = stop.data;
-    if (!data) continue;
-    const own: [string, LineInfo][] =
-      data.lines.length > 0
-        ? data.lines.map((l) => [l.line_id, l])
-        : data.departures.map((d) => [d.line_id || d.line_ref, parseLine({ ...d })]);
-    const seen = new Set<string>();
-    for (const [key, line] of own) {
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      const status = lineStatus(line, data.messages, data.departures, data.errors, now);
-      const msgs = messagesForLine(data.messages, line.line_id);
-      const entry = merged.get(key);
-      if (!entry) {
-        const row = { key, line, status, msgs: [], group: modeOf(line).label };
-        merged.set(key, { row, msgs: new Map(msgs.map((m) => [messageKey(m), m])) });
-        continue;
-      }
-      if (graver(status, entry.row.status)) entry.row.status = status;
-      for (const m of msgs) entry.msgs.set(messageKey(m), m);
-    }
-    for (const m of data.messages) if (m.scope === 'network') network.set(messageKey(m), m);
-  }
-  const rows = [...merged.values()].map(({ row, msgs }) => {
-    row.msgs = [...msgs.values()];
-    return row;
-  });
+  const { lines, messages, departures, errors, verified } = collectLines(stops, now);
+  const rows = lines.map((line) => ({
+    key: line.line_id,
+    line,
+    status: lineStatus(line, messages, departures, errors, now, !verified.has(line.line_id)),
+    msgs: messagesForLine(messages, line.line_id),
+    group: modeOf(line).label,
+  }));
   // oxlint-disable-next-line unicorn/no-array-sort -- le tableau trié est une copie fraîche, et toSorted est hors de lib ES2022 (voir AGENTS.md) : rien ne le polyfille dans un navigateur ancien.
   rows.sort(
     (a, b) =>
       GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) ||
       lineText(a.line).localeCompare(lineText(b.line), 'fr', { numeric: true })
   );
-  return { rows, network: [...network.values()] };
+  return { rows, network: messages.filter((m) => m.scope === 'network') };
 }
 
 /** Un arrêt dont la carte ne voit pas les lignes : introuvable, indisponible ou en chargement. */
@@ -121,19 +98,24 @@ const blind = (s: StopView): boolean => !s.data;
 /**
  * Le résumé de tête et sa couleur. « Trafic normal » seulement si aucune
  * ligne n'est perturbée ni d'état inconnu, et si tous les arrêts sont lus :
- * les lignes d'un arrêt sans données ne sont pas comptées, et le résumé le dit.
+ * les lignes d'un arrêt sans données ne sont pas comptées, et le résumé le
+ * dit ; un arrêt en pause sans relevé récent (`trafficUnverified`) est
+ * compté comme non relevé.
  */
 function summary(
   rows: readonly NetworkRow[],
-  stops: readonly StopView[]
+  stops: readonly StopView[],
+  now: number
 ): { key: TrafficKey; text: string } {
   const disrupted = rows.filter((r) => r.status.key === 'warn' || r.status.key === 'stop');
   const unknown = rows.filter((r) => r.status.key === 'unknown').length;
   const missing = stops.filter(blind).length;
+  const unread = stops.filter((s) => s.data && trafficUnverified(s.data, now)).length;
   const parts: string[] = [];
   if (disrupted.length) parts.push(tn('network_card.disrupted', disrupted.length));
   if (unknown) parts.push(tn('network_card.unknown', unknown));
   if (missing) parts.push(tn('network_card.stops_missing', missing));
+  if (unread) parts.push(tn('network_card.stops_unread', unread));
   if (parts.length === 0) return { key: 'ok', text: tn('network_card.normal', rows.length) };
   const key = disrupted.map((r) => r.status.key).reduce<TrafficKey>(worst, 'unknown');
   return { key, text: parts.join(' · ') };
@@ -253,7 +235,7 @@ export class IdfMobiliteNetworkCard extends IdfBaseCard<NetworkConfig> {
     if (rows.length === 0) {
       return problems.length ? html`${problems}` : notice(t('network_card.no_line'));
     }
-    const head = summary(rows, ctx.stops);
+    const head = summary(rows, ctx.stops, ctx.now);
     const messages = ctx.config.show_messages !== false;
     const more = 'network:all';
     return html`${problems}

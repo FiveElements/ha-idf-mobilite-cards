@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOARD_DEFAULTS, IdfMobiliteBoardCard } from '../../src/cards/board';
 import { makeHass, type EntitySpec } from '../fixtures/hass';
-import { dep, inMinutes, msg, stopAttributes } from '../fixtures/data';
+import { dep, leaveAt, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, click, mountCard, text } from '../fixtures/mount';
 
 const A = 'sensor.arret_demo_prochain_depart';
@@ -441,8 +441,8 @@ describe('carte tableau des départs', () => {
     const el = await mount({
       walk: { minutes: 7, distance_m: 550 },
       departures: [
-        dep('m14', 3, { leave_at: inMinutes(-4) }),
-        dep('m14', 12, { leave_at: inMinutes(5) }),
+        dep('m14', 3, { leave_at: leaveAt(-4) }),
+        dep('m14', 12, { leave_at: leaveAt(5) }),
       ],
     });
     const chip = $(el, '.row .leave');
@@ -454,7 +454,7 @@ describe('carte tableau des départs', () => {
     expect($(el, '.walk')?.textContent).toBe('7 min à pied (550 m)');
 
     const off = await mount(
-      { walk: { minutes: 7 }, departures: [dep('m14', 12, { leave_at: inMinutes(5) })] },
+      { walk: { minutes: 7 }, departures: [dep('m14', 12, { leave_at: leaveAt(5) })] },
       { show_leave: false }
     );
     expect($(off, '.leave')).toBeNull();
@@ -584,7 +584,46 @@ describe('carte tableau des départs', () => {
   });
 
   it('pastille « Partez » quand c’est l’heure', async () => {
-    const el = await mount({ departures: [dep('m14', 9, { leave_at: inMinutes(0) })] });
+    const el = await mount({ departures: [dep('m14', 9, { leave_at: leaveAt(0) })] });
     expect($(el, '.row .leave.now [aria-hidden="true"]:not(ha-icon)')?.textContent).toBe('Partez');
+  });
+});
+
+describe('tableau : messages expirés et dates', () => {
+  it('un message expiré ne fait plus de bandeau', async () => {
+    const old = msg(['m14'], { valid_until: '2026-12-12T08:00:00+00:00' });
+    const el = await mount({ departures: [dep('m14', 3)], messages: [old] });
+    expect($$(el, '.row')).toHaveLength(1);
+    expect($(el, '.banner')).toBeNull();
+  });
+
+  it('le bandeau ne compte et ne déplie que les messages en cours', async () => {
+    const old = msg(['m14'], {
+      title: 'Ancien',
+      effect: 'NO_SERVICE',
+      valid_until: '2026-12-12T08:00:00+00:00',
+    });
+    const live = msg(['m14'], { id: 'actuel', title: 'Actuel', severity: 'information' });
+    const el = await mount({ departures: [dep('m14', 3)], messages: [old, live] });
+    expect($(el, '.banner.info')).not.toBeNull();
+    await click(el, '.banner .toggle');
+    expect($$(el, '.messages .msg-title').map((e) => e.textContent)).toEqual(['Actuel']);
+  });
+
+  it('« Données du 11/12 à 18:00 » quand le relevé n’est pas d’aujourd’hui', async () => {
+    const el = await mount({
+      departures: [dep('m14', 3)],
+      last_update: '2026-12-11T17:00:00+00:00',
+    });
+    expect($(el, '.empty.stale')?.textContent).toBe(
+      'Données du 11/12 à 18:00 : mise à jour en échec'
+    );
+  });
+
+  it('synchronisation désactivée : le jour du relevé s’il n’est pas d’aujourd’hui', async () => {
+    const el = await mount({ ...SYNC_OFF, last_update: '2026-12-11T17:00:00+00:00' });
+    expect($(el, '.empty.sync-off')?.textContent).toBe(
+      'Synchronisation désactivée : horaires et messages ne sont pas actualisés (données du 11/12 à 18:00)'
+    );
   });
 });

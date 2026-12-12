@@ -155,15 +155,17 @@ absentes (intégration v0.1), la carte retombe sur sa propre logique.
 | `departures[].running` | `isRunning` (`time.ts`) | les statuts `cancelled`, `departed`, `missed`, `notExpected` |
 | `departures[].leave_at` | `leaveLabel` (`time.ts`), `leaveChip` (`parts.ts`), carte « Partir maintenant » (`reachable`, `leave.ts`) | rien d'affiché ; « Trajet à pied non configuré » sans `walk` |
 | `walk` (`minutes`, `distance_m`, `margin`, `warn_before`) | en-tête d'arrêt du tableau et de « Partir maintenant » ; `warn_before` : seuil d'alerte de « Partir maintenant » | rien d'affiché ; seuil de 5 min (`WARN_BEFORE`). Un objet publié sans valeur utilisable reste un objet (`minutes: null`) après `parse.ts` ; seul un attribut absent ou nul donne `null` |
-| `traffic_status` (arrêt) et `lines[].traffic_status` | `stopStatus`, `lineStatus` (`traffic.ts`) ; la tuile cherche la ligne dans `lines` | déduit des messages ; aussi pour un `stop` qu'aucun message n'interrompt |
+| `traffic_status` (arrêt) et `lines[].traffic_status` | `stopStatus`, `lineStatus` (`traffic.ts`) ; la tuile cherche la ligne dans `lines` | déduit des messages ; aussi pour un `stop` qu'aucun message n'interrompt. Publié `null` (v0.5.4) : « État inconnu » (`unknown`), pas un repli |
 | `messages[].category`, `scope` | `trafficStatus`, `messageList` | effet `NO_SERVICE` et sévérité |
 | `polling` | `stateNotices` (socle) | interrogation supposée active |
 | `interest`, `interest_reason`, `poll_interval`, `freshness`, `data_age`, `next_poll` (v0.4.0) | `collect` de `parseStop`, carte collecte | « Données de collecte non disponibles… » |
 | `sync_mode` (`off`, `on`, `timed`), `sync_until` (v0.5.0) | `collect.sync` de `parseStop`, `syncLabel` (`collect.ts`) | pas de ligne de synchronisation ; un mode inconnu est ignoré |
+| `system_polling` (booléen, v0.5.4) | `systemPolling` de `parseStop`, « à la demande » de la carte collecte | le niveau `manual` |
 
 `traffic_status` accepte nos clés (`ok`, `info`, `warn`, `stop`) et celles
 du capteur « État du trafic » de l'intégration (`normal`, `disrupted`…),
-ramenées aux nôtres ; toute autre valeur est ignorée. Une clé v1 absente reste
+ramenées aux nôtres ; `null` (et `unknown`) donne `unknown`, « État inconnu » :
+un `null` n'est **pas** une clé absente. Toute autre valeur est ignorée. Une clé v1 absente reste
 **absente** après `parse.ts` (pas `undefined`) : un objet v0.1 garde sa forme.
 `test/contract.test.ts` monte chaque carte sur une forme v0.1 et une
 forme v1 (`test/fixtures/contract.ts`, « Gare Démo », lignes C09001 à
@@ -176,7 +178,9 @@ unique en console.
 `errors` porte `<quai>: <erreur>` (un identifiant de quai contient des
 deux-points) et `<ligne>: <erreur>` (jamais de deux-points). Un quai en
 échec, ou un `last_update` de plus de 20 min (`STALE_AFTER_MS`), donne un
-bandeau « Données de HH:MM : mise à jour en échec » et des horaires en style
+bandeau « Données de HH:MM : mise à jour en échec » (« Données du JJ/MM à
+HH:MM » pour un relevé d'un autre jour, `otherDay` de `time.ts`, comme le
+bandeau de synchronisation et « bloqué jusqu'au ») et des horaires en style
 théorique ; une ligne en échec sans message en cache est « État inconnu »,
 jamais « Trafic normal ». **Le texte brut d'une erreur n'est jamais affiché.**
 
@@ -256,6 +260,12 @@ active), `requests_today` et `requests_saved_today`.
   sont ignorés, une `interest_reason` inconnue s'écrit « Autre raison ».
 - Le niveau `manual` (interrogation automatique désactivée) n'est pas une
   erreur : une phrase sobre, jamais le bandeau « Interrogation suspendue ».
+- « À la demande » (`onDemand`) : `sync` publié, mode autre que `off`, et
+  `system_polling === false` s'il est publié, sinon niveau `manual`. `polling`
+  ne suffit pas : il est faux aussi pour un arrêt simplement en sommeil.
+- Sans arrêt mais avec `api_device_id` (et `show_quota`), la carte montre le
+  quota seul : elle surcharge `rendersWithoutStop` du socle, faux par défaut.
+- L'âge des données passe en jours au-delà de 24 h (« il y a 2 j »).
 - La jauge de quota est un SVG dont la largeur passe par l'attribut `width`
   d'un `rect` : aucune valeur n'atteint un attribut `style`. Elle porte
   `role="meter"` et `aria-valuenow`, `-min`, `-max`, `-valuetext` ; sous
@@ -329,6 +339,11 @@ desservi), comme le capteur saute les supprimés. Le tableau groupé regroupe
 par `line_id`, sinon `line_ref` (deux lignes inconnues ne fusionnent pas), et
 garde au moins un passage qui roule par rangée.
 
+De même, un message dont `valid_until` est passé (`isExpired`, `time.ts`) ne
+compte plus : `currentMessages(messages, now)` (`traffic.ts`) l'écarte de
+`trafficStatus` (avec `now`), `stopStatus`, `lineStatus`, du bandeau du
+tableau et des cartes trafic et réseau (`collectLines`).
+
 L'état d'une ligne (`lineStatus`) : `traffic_status` publié, sinon déduit des
 messages. Interrompu : catégorie `interrupted`, ou `NO_SERVICE` **sur une
 perturbation** (l'intégration rétrograde en information les pannes
@@ -339,6 +354,12 @@ roule encore, non dépassé à `now` et hors quai en échec : « Interruption
 partielle ». `stopStatus(data, now)` applique la même règle à chaque ligne
 visée (bandeau du tableau et zone `aria-live`). Un arrêt
 « normal » avec une ligne en échec dans `errors` est « État inconnu ».
+Un « normal » que rien ne vérifie l'est aussi : synchronisation désactivée
+**et** `last_update` nul ou de plus de 20 min (`trafficUnverified`,
+`departures.ts`). `stopStatus` le lit dans l'arrêt ; `lineStatus` le reçoit
+(`unverified`) : tuile et « Partir maintenant » pour leur arrêt, cartes
+trafic et réseau quand aucun arrêt fiable ne dessert la ligne
+(`collectLines(...).verified`). Un état non normal reste affiché.
 
 La carte trafic signale un arrêt `missing` ou `unavailable` (et un relevé
 périmé, par `stateNotices`) en tête et ne conclut jamais « Trafic normal » ni
@@ -350,7 +371,8 @@ La carte « Partir maintenant » (`idf-mobilite-leave-card`, `leave.ts`) vise le
 premier passage qui roule, pas dépassé, dont `leave_at` n'est pas antérieur
 au début de la minute courante (`reachable`) : « Partez maintenant » toute
 cette minute, puis le passage suivant. Le décompte vient de `leaveLabel`
-(minutes arrondies vers le bas, comme la tuile). Alerte quand il est
+(minutes arrondies vers le **haut**, comme l'intégration dans `walk.py` et
+comme la tuile : « Partez maintenant » une fois `leave_at` atteint). Alerte quand il est
 inférieur ou égal à `walk.warn_before` (5 min sans lui) : bordure et texte
 en `--idf-warn`, doublés d'un `.sr-only` ; la pulsation n'existe que sous
 `prefers-reduced-motion: no-preference`. Sans `walk` ni aucun `leave_at`,
@@ -359,14 +381,16 @@ minutes donne « Temps de marche indisponible » (neutre), et les `leave_at`
 publiés servent encore ; sinon, sans passage atteignable, « Aucun départ
 atteignable ».
 La carte réseau partage ses bandeaux et ses rangées avec la carte trafic
-(`stopProblems`, `lineRow`, `hasBanner` de `traffic.ts`). Elle fusionne les
-lignes de tous les arrêts par `line_id`, sinon `line_ref`, garde le pire des
-`lineStatus` calculés arrêt par arrêt (à gravité égale, « Interruption
-partielle »), dédoublonne les messages (`id`, sinon titre et texte), et
+(`stopProblems`, `lineRow`, `hasBanner`, `collectLines` de `traffic.ts`). Elle
+fusionne les lignes de tous les arrêts par `line_id` (une ligne sans
+identifiant est écartée), calcule `lineStatus` sur la réunion des messages,
+départs et erreurs de tous ses arrêts — le même état que la carte trafic —,
+dédoublonne les messages (`id`, sinon titre et texte), et
 trie par mode (`modeOf` : métro, RER, train, tram, bus, câble) puis par
 indice naturel. Son résumé ne dit « Trafic normal » que si aucune ligne
 n'est perturbée ni inconnue et que tous les arrêts sont lus ; sinon il
-compte les arrêts sans données.
+compte les arrêts sans données, et ceux en pause sans relevé récent
+(« N arrêt sans relevé récent »).
 
 ### Le style IDFM
 

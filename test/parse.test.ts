@@ -10,6 +10,9 @@ import {
 import type { HassEntity } from '../src/core/ha-types';
 import { dep, msg, stopAttributes } from './fixtures/data';
 
+/** Une ligne synthétique (« Gare Démo »). */
+const msgLine = { line_id: 'C09001', line_name: 'Bus démo', line_label: '901', mode: 'bus' };
+
 const entity = (attributes: unknown): HassEntity => ({
   entity_id: 'sensor.arret_demo_prochain_depart',
   state: 'unknown',
@@ -258,5 +261,29 @@ describe('relecture de la collecte et du quota', () => {
       savedPercent: 61.8,
     });
     expect(parseRequests(undefined, undefined)).toEqual({ today: null, savedPercent: null });
+  });
+});
+
+describe('contrat à venir : état inconnu et interrogation système', () => {
+  it('traffic_status nul devient « unknown », absent reste absent', () => {
+    const nul = parseStop(
+      entity(
+        stopAttributes({ traffic_status: null, lines: [{ ...msgLine, traffic_status: null }] })
+      )
+    );
+    expect(nul.trafficStatus).toBe('unknown');
+    expect(nul.lines[0]?.traffic_status).toBe('unknown');
+    const absent = parseStop(entity(stopAttributes({ lines: [msgLine] })));
+    expect('trafficStatus' in absent).toBe(false);
+    expect(absent.lines[0] && 'traffic_status' in absent.lines[0]).toBe(false);
+    expect(absent.lines[0]?.line_id).toBe('C09001');
+  });
+
+  it('system_polling : un booléen lu en option', () => {
+    expect(parseStop(entity(stopAttributes({ system_polling: false }))).systemPolling).toBe(false);
+    expect(parseStop(entity(stopAttributes({ system_polling: true }))).systemPolling).toBe(true);
+    const absent = parseStop(entity(stopAttributes({ system_polling: 'non' })));
+    expect('systemPolling' in absent).toBe(false);
+    expect(absent.stopName).toBe('Châtelet - Les Halles');
   });
 });

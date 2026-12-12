@@ -75,7 +75,7 @@ garde une ancienne surcharge.
 | *Arrêt introuvable : …* | L'appareil n'a pas de capteur « Prochain départ », ou l'identifiant explicite n'existe pas |
 | *Chargement…* | Le capteur est inscrit mais pas encore chargé, pendant la première minute de la carte (démarrage de Home Assistant) |
 | *Données PRIM indisponibles* | Le capteur existe mais est indisponible (intégration en échec, API injoignable) ; la carte trafic l'écrit sous la forme *« arrêt » : données PRIM indisponibles…* |
-| *Données de 09:52 : mise à jour en échec* | Un quai de l'arrêt n'a pas répondu au dernier relevé (l'intégration garde ses passages encore à venir), ou le dernier relevé date de plus de 20 minutes ; les horaires concernés passent en italique atténué |
+| *Données de 09:52 : mise à jour en échec* | Un quai de l'arrêt n'a pas répondu au dernier relevé (l'intégration garde ses passages encore à venir), ou le dernier relevé date de plus de 20 minutes ; les horaires concernés passent en italique atténué. Un relevé d'un autre jour porte sa date : *Données du 11/12 à 18:00* |
 | *Interrogation suspendue…* | L'intégration n'interroge plus l'arrêt d'elle-même (attribut `polling` à `false`) et le dernier relevé date de plus de 20 min. Une automatisation qui appelle `homeassistant.update_entity` garde l'arrêt frais : le bandeau ne paraît pas |
 | *Synchronisation désactivée…* | La synchronisation de l'arrêt est désactivée dans l'intégration (`sync_mode` à `off`, v0.5) : un seul bandeau neutre par carte, avec l'heure du plus ancien relevé. Il remplace *Interrogation suspendue…* et, pour un relevé seulement ancien, *mise à jour en échec* |
 | *Temps de marche indisponible* | Partir maintenant : l'intégration publie le trajet à pied sans temps de marche |

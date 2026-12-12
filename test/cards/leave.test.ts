@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { IdfMobiliteLeaveCard, reachable } from '../../src/cards/leave';
 import { parseDeparture } from '../../src/core/parse';
 import { makeHass } from '../fixtures/hass';
-import { LINES, NOW, dep, inMinutes, msg, stopAttributes } from '../fixtures/data';
+import { LINES, NOW, dep, leaveAt, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, mountCard, text } from '../fixtures/mount';
 
 const TAG = 'idf-mobilite-leave-card';
@@ -23,10 +23,10 @@ const mount = (attributes: Record<string, unknown>, config: Record<string, unkno
 
 const WALK = { minutes: 8, distance_m: 580, margin: 2, warn_before: 5, source: 'estimate' };
 const DEPS = [
-  dep('m14', 16, { destination: 'Olympiades', platform: '2', leave_at: inMinutes(8) }),
-  dep('t3a', 20, { destination: 'Porte de Vincennes', leave_at: inMinutes(12) }),
-  dep('m14', 25, { destination: 'Saint-Denis Pleyel', leave_at: inMinutes(17) }),
-  dep('m14', 31, { destination: 'Olympiades', leave_at: inMinutes(23) }),
+  dep('m14', 16, { destination: 'Olympiades', platform: '2', leave_at: leaveAt(8) }),
+  dep('t3a', 20, { destination: 'Porte de Vincennes', leave_at: leaveAt(12) }),
+  dep('m14', 25, { destination: 'Saint-Denis Pleyel', leave_at: leaveAt(17) }),
+  dep('m14', 31, { destination: 'Olympiades', leave_at: leaveAt(23) }),
 ];
 /** Le texte visible du compte à rebours, sans le texte réservé aux lecteurs d'écran. */
 const visible = (el: HTMLElement): string =>
@@ -41,7 +41,7 @@ const visible = (el: HTMLElement): string =>
 
 /** Une carte dont le passage cible est à partir dans `n` min. */
 const at = (n: number, walk: Record<string, unknown>) =>
-  mount({ walk, departures: [dep('m14', n + 8, { leave_at: inMinutes(n) })] });
+  mount({ walk, departures: [dep('m14', n + 8, { leave_at: leaveAt(n) })] });
 
 describe('carte « Partir maintenant »', () => {
   it('décompte jusqu’à l’heure conseillée du premier passage atteignable', async () => {
@@ -71,12 +71,12 @@ describe('carte « Partir maintenant »', () => {
   it('bascule sur « Partez maintenant » à l’heure dite, et le reste toute la minute', async () => {
     const one = await mount({
       walk: WALK,
-      departures: [dep('m14', 9, { leave_at: inMinutes(1) })],
+      departures: [dep('m14', 9, { leave_at: leaveAt(1) })],
     });
     expect(visible(one)).toBe('Partir dans 1 min');
     const now = await mount({
       walk: WALK,
-      departures: [dep('m14', 8, { leave_at: inMinutes(0) })],
+      departures: [dep('m14', 8, { leave_at: leaveAt(0) })],
     });
     expect(visible(now)).toBe('Partez maintenant');
     // Une heure conseillée au début de la minute courante n'est pas passée.
@@ -93,7 +93,7 @@ describe('carte « Partir maintenant »', () => {
       walk: WALK,
       departures: [
         dep('t3a', 6, { destination: 'Trop tard', leave_at: new Date(NOW - 1000).toISOString() }),
-        dep('m14', 14, { destination: 'Olympiades', leave_at: inMinutes(6) }),
+        dep('m14', 14, { destination: 'Olympiades', leave_at: leaveAt(6) }),
       ],
     });
     expect(visible(el)).toBe('Partir dans 6 min');
@@ -106,10 +106,10 @@ describe('carte « Partir maintenant »', () => {
       {
         walk: WALK,
         departures: [
-          dep('m14', -5, { destination: 'Parti', leave_at: inMinutes(3) }),
-          dep('t3a', 10, { status: 'cancelled', destination: 'Supprimé', leave_at: inMinutes(3) }),
-          dep('t3a', 11, { running: false, destination: 'Sans montée', leave_at: inMinutes(4) }),
-          dep('m14', 15, { destination: 'Olympiades', leave_at: inMinutes(7) }),
+          dep('m14', -5, { destination: 'Parti', leave_at: leaveAt(3) }),
+          dep('t3a', 10, { status: 'cancelled', destination: 'Supprimé', leave_at: leaveAt(3) }),
+          dep('t3a', 11, { running: false, destination: 'Sans montée', leave_at: leaveAt(4) }),
+          dep('m14', 15, { destination: 'Olympiades', leave_at: leaveAt(7) }),
         ],
       },
       { count: 4 }
@@ -157,17 +157,17 @@ describe('carte « Partir maintenant »', () => {
   });
 
   it('heure conseillée sans marche publiée, ou marche sans distance', async () => {
-    const el = await mount({ departures: [dep('m14', 12, { leave_at: inMinutes(4) })] });
+    const el = await mount({ departures: [dep('m14', 12, { leave_at: leaveAt(4) })] });
     expect(visible(el)).toBe('Partir dans 4 min');
     expect($(el, '.lv-walk')).toBeNull();
     const short = await mount({
       walk: { minutes: 8 },
-      departures: [dep('m14', 12, { leave_at: inMinutes(4) })],
+      departures: [dep('m14', 12, { leave_at: leaveAt(4) })],
     });
     expect($(short, '.lv-walk')?.textContent?.trim()).toBe('8 min à pied');
     const distance = await mount({
       walk: { distance_m: 580 },
-      departures: [dep('m14', 12, { leave_at: inMinutes(4) })],
+      departures: [dep('m14', 12, { leave_at: leaveAt(4) })],
     });
     expect($(distance, '.lv-walk')).toBeNull();
     expect(visible(distance)).toBe('Partir dans 4 min');
@@ -265,7 +265,7 @@ describe('carte « Partir maintenant »', () => {
     // Les heures conseillées publiées servent encore.
     const leave = await mount({
       walk: { minutes: null, distance_m: null },
-      departures: [dep('m14', 12, { leave_at: inMinutes(4) })],
+      departures: [dep('m14', 12, { leave_at: leaveAt(4) })],
     });
     expect(visible(leave)).toBe('Partir dans 4 min');
     expect(text(leave)).toContain('Temps de marche indisponible');
@@ -340,6 +340,38 @@ describe('carte « Partir maintenant »', () => {
   it('reachable : heure illisible ou absente', () => {
     expect(reachable(parseDeparture({ leave_at: 'pas une date' }), NOW)).toBe(false);
     expect(reachable(parseDeparture({}), NOW)).toBe(false);
-    expect(reachable(parseDeparture({ leave_at: inMinutes(2) }), NOW)).toBe(true);
+    expect(reachable(parseDeparture({ leave_at: leaveAt(2) }), NOW)).toBe(true);
+  });
+});
+
+/** Une carte au seuil d'alerte de 3 min, dont l'heure conseillée est à `ms` de NOW. */
+const leaveInMs = (ms: number) =>
+  mount({
+    walk: { ...WALK, warn_before: 3 },
+    departures: [dep('m14', 12, { leave_at: new Date(NOW + ms).toISOString() })],
+  });
+
+describe('« Partir maintenant » : arrondi vers le haut', () => {
+  it('« Partez maintenant » seulement à l’heure conseillée, comme l’intégration', async () => {
+    const soon = await mount({
+      walk: WALK,
+      departures: [dep('m14', 8, { leave_at: new Date(NOW + 30_000).toISOString() })],
+    });
+    expect(visible(soon)).toBe('Partir dans 1 min');
+    expect($(soon, '.target.urgent')).not.toBeNull();
+    const due = await mount({
+      walk: WALK,
+      departures: [dep('m14', 8, { leave_at: new Date(NOW).toISOString() })],
+    });
+    expect(visible(due)).toBe('Partez maintenant');
+  });
+
+  it('l’alerte se compte en minutes arrondies vers le haut', async () => {
+    const calm = await leaveInMs(3 * 60_000 + 30_000);
+    expect(visible(calm)).toBe('Partir dans 4 min');
+    expect($(calm, '.target.urgent')).toBeNull();
+    const urgent = await leaveInMs(3 * 60_000);
+    expect(visible(urgent)).toBe('Partir dans 3 min');
+    expect($(urgent, '.target.urgent')).not.toBeNull();
   });
 });

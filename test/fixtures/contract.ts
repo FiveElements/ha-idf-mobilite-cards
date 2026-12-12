@@ -12,6 +12,10 @@ const QUAY = 'STIF:StopPoint:Q:900001:';
 const at = (minutes: number): string =>
   new Date(Date.UTC(2026, 11, 12, 9, minutes, 30)).toISOString();
 
+/** Une heure de départ conseillée à la minute pile, comme l'intégration la publie. */
+const leaveAt = (minutes: number): string =>
+  new Date(Date.UTC(2026, 11, 12, 9, minutes)).toISOString();
+
 const T9 = {
   line_id: 'C09001',
   line_name: 'Tramway 9',
@@ -163,7 +167,7 @@ export const V1 = {
       train_number: null,
       stop_ref: QUAY,
       running: true,
-      leave_at: at(-5),
+      leave_at: leaveAt(-5),
       observed_at: at(-1),
     },
     {
@@ -182,7 +186,7 @@ export const V1 = {
       train_number: null,
       stop_ref: QUAY,
       running: false,
-      leave_at: at(-3),
+      leave_at: leaveAt(-3),
       observed_at: at(-1),
     },
     {
@@ -201,7 +205,7 @@ export const V1 = {
       train_number: null,
       stop_ref: QUAY,
       running: true,
-      leave_at: at(2),
+      leave_at: leaveAt(2),
       observed_at: at(-1),
     },
   ],

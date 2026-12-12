@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   delayOf,
   formatClock,
+  isExpired,
   isGone,
   isRunning,
   leaveLabel,
   minutesUntil,
+  otherDay,
   resolveTimeZone,
   timeLabel,
 } from '../src/core/time';
 import { parseDeparture } from '../src/core/parse';
-import { NOW, dep, inMinutes } from './fixtures/data';
+import { NOW, dep, inMinutes, leaveAt } from './fixtures/data';
 
 const TZ = 'Europe/Paris';
 const goneAt = (minutes: number, extra: Record<string, unknown> = {}) =>
@@ -19,7 +21,7 @@ const label = (raw: Record<string, unknown>) => timeLabel(parseDeparture(raw), N
 const at = (leaveIn: number | null, extra: Record<string, unknown> = {}) =>
   leaveLabel(
     parseDeparture(
-      dep('m14', 15, { leave_at: leaveIn === null ? null : inMinutes(leaveIn), ...extra })
+      dep('m14', 15, { leave_at: leaveIn === null ? null : leaveAt(leaveIn), ...extra })
     ),
     NOW
   );
@@ -170,5 +172,37 @@ describe('formats de temps', () => {
     expect(at(null)).toBeUndefined();
     expect(at(6, { status: 'cancelled' })).toBeUndefined();
     expect(at(6, { leave_at: 'n/a' })).toBeUndefined();
+  });
+});
+
+/** Le libellé de départ à pied d'un passage dont `leave_at` est à `ms` de NOW. */
+const leaveInMs = (ms: number) =>
+  leaveLabel(parseDeparture(dep('m14', 15, { leave_at: new Date(NOW + ms).toISOString() })), NOW);
+/** Un message réduit à sa fin de validité. */
+const until = (valid_until: string | null) => ({ valid_until });
+
+describe('arrondis et dates', () => {
+  it('leaveLabel arrondit vers le haut, comme l’intégration', () => {
+    expect(leaveInMs(30_000)).toEqual({ kind: 'in', minutes: 1 });
+    expect(leaveInMs(60_000)).toEqual({ kind: 'in', minutes: 1 });
+    expect(leaveInMs(61_000)).toEqual({ kind: 'in', minutes: 2 });
+    expect(leaveInMs(0)).toEqual({ kind: 'now', minutes: 0 });
+    expect(leaveInMs(-59_000)).toEqual({ kind: 'now', minutes: 0 });
+    expect(leaveInMs(-61_000)).toEqual({ kind: 'late', minutes: -2 });
+  });
+
+  it('isExpired : valid_until passé seulement', () => {
+    expect(isExpired(until('2026-12-12T08:59:00+00:00'), NOW)).toBe(true);
+    expect(isExpired(until('2026-12-12T09:01:00+00:00'), NOW)).toBe(false);
+    expect(isExpired(until(null), NOW)).toBe(false);
+    expect(isExpired(until('illisible'), NOW)).toBe(false);
+  });
+
+  it('otherDay : le jour seulement si ce n’est pas aujourd’hui', () => {
+    expect(otherDay('2026-12-11T17:00:00+00:00', NOW, TZ)).toBe('11/12');
+    expect(otherDay('2026-12-12T07:00:00+00:00', NOW, TZ)).toBe('');
+    // 23:30 UTC le 11 : déjà le 12 à Paris.
+    expect(otherDay('2026-12-11T23:30:00+00:00', NOW, TZ)).toBe('');
+    expect(otherDay('illisible', NOW, TZ)).toBe('');
   });
 });

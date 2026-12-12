@@ -389,3 +389,13 @@ describe('échappement', () => {
     expect($(board, 'ul.messages li')?.className).toBe('information');
   });
 });
+
+describe('zone d’annonce sans relevé fiable', () => {
+  it('synchronisation désactivée sans relevé : « État inconnu », pas « Trafic normal »', async () => {
+    const off = { polling: false, interest: 'suspended', sync_mode: 'off', last_update: null };
+    const el = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, hass(off));
+    expect($(el, '[aria-live]')?.textContent).toBe('Châtelet - Les Halles : État inconnu');
+    const on = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, hass());
+    expect($(on, '[aria-live]')?.textContent).toBe('Châtelet - Les Halles : Trafic normal');
+  });
+});

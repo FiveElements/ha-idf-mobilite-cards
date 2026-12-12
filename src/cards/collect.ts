@@ -21,7 +21,7 @@ import {
   firstStopDevice,
   resolveApi,
 } from '../core/resolve';
-import { formatClock } from '../core/time';
+import { formatClock, otherDay } from '../core/time';
 import type {
   CollectInfo,
   IdfCardConfig,
@@ -73,17 +73,9 @@ export function ageLabel(collect: CollectInfo, lastUpdate: string | null, now: n
   const minutes = Math.floor(seconds / 60);
   if (minutes < 1) return t('collect.age_now');
   if (minutes < 60) return t('collect.age_min', { n: minutes });
-  return t('collect.age_h', { n: Math.floor(minutes / 60) });
+  if (minutes < 24 * 60) return t('collect.age_h', { n: Math.floor(minutes / 60) });
+  return t('collect.age_d', { n: Math.floor(minutes / (24 * 60)) });
 }
-
-/** « 13/12/2026 », ou « 13/12 » sans l'année, dans le fuseau donné. */
-const dayOf = (date: Date, timeZone: string, year: boolean): string =>
-  new Intl.DateTimeFormat('fr-FR', {
-    day: '2-digit',
-    month: '2-digit',
-    ...(year ? { year: 'numeric' } : {}),
-    timeZone,
-  }).format(date);
 
 /**
  * La ligne de synchronisation : désactivée, permanente, ou jusqu'à une heure
@@ -99,9 +91,8 @@ export function syncLabel(sync: SyncInfo, now: number, timeZone: string, onDeman
   const until = new Date(sync.until);
   if (until.getTime() <= now) return t('collect.sync.expired');
   const time = formatClock(until, timeZone);
-  return dayOf(until, timeZone, true) === dayOf(new Date(now), timeZone, true)
-    ? t(key('until'), { time })
-    : t(key('until_day'), { day: dayOf(until, timeZone, false), time });
+  const day = otherDay(until, now, timeZone);
+  return day ? t(key('until_day'), { day, time }) : t(key('until'), { time });
 }
 
 /** Le libellé d'une raison ; une raison que ces cartes ne connaissent pas reste neutre. */
@@ -280,6 +271,15 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
     return t('collect.title');
   }
 
+  /** Sans arrêt, l'appareil « API PRIM » choisi suffit : la carte montre alors le quota seul. */
+  protected override rendersWithoutStop(config: CollectConfig): boolean {
+    return (
+      config.show_quota !== false &&
+      typeof config.api_device_id === 'string' &&
+      config.api_device_id !== ''
+    );
+  }
+
   /** En unités de 50 px : l'en-tête, une par arrêt, deux pour le quota. */
   override getCardSize(): number {
     const config = this.config;
@@ -334,7 +334,11 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
     const quiet = manual || off;
     // Synchronisation active, interrogation système coupée : « à la demande »,
     // une seule ligne, sans la note « Interrogation automatique désactivée ».
-    const onDemand = !!c.sync && !off && !s.data.polling;
+    // L'interrogation système se lit dans `system_polling` (v0.5.4) ; avant,
+    // le niveau « manual » la trahit. `polling` seul ne suffit pas : il est
+    // faux aussi pour un arrêt simplement en sommeil.
+    const onDemand =
+      !!c.sync && !off && (s.data.systemPolling === undefined ? manual : !s.data.systemPolling);
     const sync = c.sync ? syncLabel(c.sync, ctx.now, ctx.timeZone, onDemand) : '';
     const age = c.freshness === 'none' ? '' : ageLabel(c, s.data.lastUpdate, ctx.now);
     const fresh = c.freshness ? t(`collect.freshness.${c.freshness}`) : '';
@@ -401,9 +405,16 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
     const blockedAt = q.blockedUntil ? new Date(q.blockedUntil).getTime() : Number.NaN;
     const blocked =
       q.blockedUntil && blockedAt > ctx.now ? formatClock(q.blockedUntil, ctx.timeZone) : '';
+    const day = blocked ? otherDay(blockedAt, ctx.now, ctx.timeZone) : '';
     const sub = [
       blocked
-        ? html`<span class="q-alert blocked">${t('collect.blocked', { time: blocked })}</span>`
+        ? html`<span class="q-alert blocked"
+            >${
+              day
+                ? t('collect.blocked_day', { day, time: blocked })
+                : t('collect.blocked', { time: blocked })
+            }</span
+          >`
         : '',
       q.plannedPerDay === null
         ? ''

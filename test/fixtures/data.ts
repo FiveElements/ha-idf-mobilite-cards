@@ -11,6 +11,13 @@ export const NOW = new Date('2026-12-12T09:00:00Z').getTime();
 export const inMinutes = (minutes: number): string =>
   new Date(NOW + minutes * 60_000 + 30_000).toISOString();
 
+/**
+ * Une heure de départ conseillée (`leave_at`) à `minutes` pile de NOW :
+ * l'intégration l'arrondit à la minute, et les cartes comptent les minutes
+ * qui restent vers le haut, comme elle.
+ */
+export const leaveAt = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
+
 export const LINES = {
   m14: {
     line_id: 'C01384',

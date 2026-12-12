@@ -167,6 +167,19 @@ export function pollingSuspended(data: StopData, now: number): boolean {
 export const syncOff = (data: StopData): boolean => data.collect?.sync?.mode === 'off';
 
 /**
+ * Vrai si l'état du trafic de l'arrêt ne peut pas être tenu pour vérifié :
+ * synchronisation désactivée, et aucun relevé récent (`last_update` nul,
+ * illisible ou plus ancien que `STALE_AFTER_MS`). Un « Trafic normal »
+ * y serait une affirmation que rien ne vérifie : il devient « État inconnu »
+ * (`stopStatus`, `lineStatus`). Un état grave publié ou déduit reste affiché.
+ */
+export function trafficUnverified(data: StopData, now: number): boolean {
+  if (!syncOff(data)) return false;
+  const at = data.lastUpdate ? new Date(data.lastUpdate).getTime() : Number.NaN;
+  return !Number.isFinite(at) || now - at > STALE_AFTER_MS;
+}
+
+/**
  * Vrai si un bandeau dit déjà que l'arrêt n'est plus relevé (interrogation
  * suspendue ou synchronisation désactivée) : « Aucun départ prévu » serait
  * alors une affirmation que rien ne vérifie.

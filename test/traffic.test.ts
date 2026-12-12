@@ -12,6 +12,14 @@ import {
 import { parseDeparture, parseLine, parseMessage, parseStop } from '../src/core/parse';
 import { LINES, NOW, dep, msg, stopAttributes } from './fixtures/data';
 
+/** Synchronisation désactivée (intégration v0.5) : l'arrêt n'est plus relevé. */
+const SYNC_OFF = {
+  polling: false,
+  interest: 'suspended',
+  interest_reason: 'sync_off',
+  sync_mode: 'off',
+};
+
 const m = (extra: Record<string, unknown>) => parseMessage(msg(['t3a'], extra));
 const entity = (a: Record<string, unknown>) => ({
   entity_id: 'sensor.arret_demo_prochain_depart',
@@ -181,5 +189,68 @@ describe('statut trafic', () => {
     expect(severityClass('perturbation')).toBe('perturbation');
     expect(severityClass('commercial')).toBe('commercial');
     expect(severityClass('x y" onclick')).toBe('information');
+  });
+});
+
+describe('état du trafic sans relevé fiable', () => {
+  it('synchronisation désactivée sans relevé récent : « État inconnu », jamais « Trafic normal »', () => {
+    for (const last_update of [null, '2026-12-12T08:30:00+00:00']) {
+      const data = parseStop(entity({ ...SYNC_OFF, last_update, lines: [LINES.t3a] }));
+      expect(stopStatus(data, NOW)).toMatchObject({ key: 'unknown', label: 'État inconnu' });
+      const published = parseStop(entity({ ...SYNC_OFF, last_update, traffic_status: 'ok' }));
+      expect(stopStatus(published, NOW).label).toBe('État inconnu');
+    }
+    expect(lineStatus(parseLine(LINES.t3a), [], [], [], NOW, true)).toMatchObject({
+      key: 'unknown',
+      label: 'État inconnu',
+    });
+    expect(lineStatus(parseLine(LINES.t3a), [], [], [], NOW, false).label).toBe('Trafic normal');
+  });
+
+  it('un état grave reste affiché, et un relevé récent garde « Trafic normal »', () => {
+    const disrupted = parseStop(
+      entity({ ...SYNC_OFF, last_update: null, messages: [msg(['t3a'])] })
+    );
+    expect(stopStatus(disrupted, NOW).label).toBe('Trafic perturbé');
+    const cut = [parseMessage(msg(['t3a'], { effect: 'NO_SERVICE' }))];
+    expect(lineStatus(parseLine(LINES.t3a), cut, [], [], NOW, true).label).toBe(
+      'Trafic interrompu'
+    );
+    const recent = parseStop(entity({ ...SYNC_OFF, last_update: '2026-12-12T08:50:00+00:00' }));
+    expect(stopStatus(recent, NOW)).toMatchObject({ key: 'ok', label: 'Trafic normal' });
+    // Synchronisation active : un relevé ancien a son propre bandeau, l'état reste déduit.
+    expect(stopStatus(parseStop(entity({ last_update: null })), NOW).label).toBe('Trafic normal');
+  });
+
+  it('traffic_status nul : « État inconnu » ; absent : déduit des messages comme en v0.1', () => {
+    expect(stopStatus(parseStop(entity({ traffic_status: null })), NOW)).toMatchObject({
+      key: 'unknown',
+      label: 'État inconnu',
+    });
+    expect(stopStatus(parseStop(entity({})), NOW).label).toBe('Trafic normal');
+    const unknown = parseLine({ ...LINES.t3a, traffic_status: null });
+    expect(lineStatus(unknown, [], [], [], NOW).label).toBe('État inconnu');
+    expect(lineStatus(parseLine(LINES.t3a), [], [], [], NOW).label).toBe('Trafic normal');
+  });
+});
+
+describe('messages expirés', () => {
+  const old = msg(['t3a'], { effect: 'NO_SERVICE', valid_until: '2026-12-12T08:00:00+00:00' });
+  const live = msg(['t3a'], { id: 'encore', valid_until: '2026-12-12T12:00:00+00:00' });
+
+  it('un message dont valid_until est passé ne compte plus dans l’état', () => {
+    expect(trafficStatus([parseMessage(old)], NOW).label).toBe('Trafic normal');
+    expect(trafficStatus([parseMessage(old), parseMessage(live)], NOW).label).toBe(
+      'Trafic perturbé'
+    );
+    expect(stopStatus(parseStop(entity({ messages: [old] })), NOW).label).toBe('Trafic normal');
+    expect(stopStatus(parseStop(entity({ messages: [old, live] })), NOW).label).toBe(
+      'Trafic perturbé'
+    );
+    const t3a = parseLine(LINES.t3a);
+    expect(lineStatus(t3a, [parseMessage(old)], [], [], NOW).label).toBe('Trafic normal');
+    expect(lineStatus(t3a, [parseMessage(old), parseMessage(live)], [], [], NOW).label).toBe(
+      'Trafic perturbé'
+    );
   });
 });
