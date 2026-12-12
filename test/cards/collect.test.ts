@@ -171,6 +171,38 @@ describe('carte collecte et quota', () => {
   });
 
   it.each([
+    ['on', null, 'Synchronisation : à la demande (relevés déclenchés par automatisation)'],
+    ['timed', '2026-12-12T11:30:00+00:00', "Synchronisation : à la demande jusqu'à 12:30"],
+    ['timed', '2026-12-13T08:00:00+00:00', "Synchronisation : à la demande jusqu'au 13/12 à 09:00"],
+    ['timed', '2026-12-12T08:00:00+00:00', 'Synchronisation : expirée'],
+    ['timed', null, 'Synchronisation : à la demande'],
+  ])(
+    'synchronisation %s sans interrogation système (%s) : une seule ligne « %s »',
+    async (sync_mode, sync_until, label) => {
+      const el = await mount(
+        hass(
+          collect({
+            interest: 'manual',
+            interest_reason: 'manual',
+            poll_interval: null,
+            polling: false,
+            next_poll: null,
+            freshness: 'recent',
+            data_age: 180,
+            last_update: '2026-12-12T08:57:00+00:00',
+            sync_mode,
+            sync_until,
+          })
+        )
+      );
+      expect($(el, '.cs-note.sync')?.textContent).toBe(label);
+      // Une seule ligne : pas aussi « Interrogation automatique désactivée », qui semblerait la contredire.
+      expect($(el, '.cs-note.manual')).toBeNull();
+      expect(facts(el)).toEqual(['Récent, il y a 3 min']);
+    }
+  );
+
+  it.each([
     ['sans sync_mode', {}],
     ['avec une valeur inconnue', { sync_mode: 'auto', sync_until: null }],
   ])('%s, pas de ligne de synchronisation', async (_name, extra) => {

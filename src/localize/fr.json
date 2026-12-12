@@ -153,7 +153,11 @@
       "until": "Synchronisation : jusqu'à {time}",
       "until_day": "Synchronisation : jusqu'au {day} à {time}",
       "expired": "Synchronisation : expirée",
-      "timed": "Synchronisation : pour une durée"
+      "timed": "Synchronisation : pour une durée",
+      "demand_on": "Synchronisation : à la demande (relevés déclenchés par automatisation)",
+      "demand_until": "Synchronisation : à la demande jusqu'à {time}",
+      "demand_until_day": "Synchronisation : à la demande jusqu'au {day} à {time}",
+      "demand_timed": "Synchronisation : à la demande"
     },
     "manual": "Interrogation automatique désactivée : l'arrêt n'est relevé qu'à la demande.",
     "no_collect": "Données de collecte non disponibles : mettez l'intégration à jour (v0.4.0 ou plus)",
