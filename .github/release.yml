@@ -1,0 +1,12 @@
+# Catégories des notes de publication générées (release.yml,
+# `generate_release_notes`) : tout ce que le dépôt publie est en français.
+changelog:
+  categories:
+    - title: Nouveautés
+      labels: [enhancement, feat]
+    - title: Corrections
+      labels: [bug, fix]
+    - title: Documentation
+      labels: [documentation]
+    - title: Autres changements
+      labels: ['*']

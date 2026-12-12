@@ -8,6 +8,11 @@ version: 2
 # d'exécution : il est empaqueté dans le bundle publié, donc sa montée change
 # ce que les utilisateurs installent, et mérite d'être lue seule.
 #
+# `cooldown` : une version n'est proposée que 5 jours après sa sortie. Une
+# version compromise est le plus souvent retirée dans ce délai ; sans lui, elle
+# arrivait sur main moins d'une minute après sa publication, puis tournait
+# dans le job de publication. Les correctifs de sécurité n'attendent pas.
+#
 # Les demandes sont fusionnées automatiquement dès que les vérifications
 # exigées sur `main` sont vertes (`workflows/dependabot.yml`), sauf les montées
 # MAJEURES, de quelque dépendance que ce soit, qui attendent une relecture. Ce flux réécrit aussi en
@@ -20,17 +25,24 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 5
     commit-message:
       prefix: chore(deps)
     groups:
+      # Mineures et correctifs seulement : une majeure, qui attend une
+      # relecture, n'immobilise pas tout le groupe.
       outillage:
         dependency-type: development
+        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 5
     commit-message:
       prefix: chore(ci)
     groups:
@@ -44,6 +56,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 5
     commit-message:
       prefix: chore(docs)
     groups:

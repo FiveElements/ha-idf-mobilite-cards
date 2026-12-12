@@ -18,14 +18,17 @@ jobs:
       contents: write
       # Lire les vérifications du commit tagué.
       checks: read
+      # Attestation de provenance du bundle (Sigstore, sans clé à garder).
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # L'historique complet, pour vérifier que le commit est sur main.
           fetch-depth: 0
-          # Le jeton ne reste pas dans .git/config : `npm ci` exécute les
-          # scripts d'installation de toutes les dépendances, et une dépendance
-          # compromise pourrait sinon s'en servir pour pousser ou publier.
+          # Le jeton ne reste pas dans .git/config : une dépendance compromise
+          # ne doit pas pouvoir s'en servir pour pousser ou publier. `npm ci`
+          # tourne en plus sans scripts d'installation (`--ignore-scripts`).
           persist-credentials: false
 
       # Le tag est la seule version : il doit avoir la forme vX.Y.Z, puisque
@@ -51,16 +54,20 @@ jobs:
           fi
           want=$(echo "$REQUIRED" | jq length)
           for _ in $(seq 60); do
+            # Seuls les runs de GitHub Actions comptent : une application tierce
+            # pourrait publier une vérification du même nom.
             runs=$(gh api --paginate "repos/$REPO/commits/$SHA/check-runs" \
-              --jq ".check_runs[] | select(.name | IN($REQUIRED[])) | \"\(.name)=\(.conclusion)\"" \
+              --jq ".check_runs[] | select(.app.slug == \"github-actions\") | select(.name | IN($REQUIRED[])) | \"\(.name)=\(.conclusion)\"" \
               | sort -u)
-            if echo "$runs" | grep -Eq '=(failure|cancelled|timed_out|action_required)$'; then
+            # Toute conclusion autre que succès, en cours (null), ignorée
+            # (skipped) ou neutre est un échec, `stale` compris : sans cela,
+            # l'attente durait 20 min puis échouait sans rien dire.
+            if echo "$runs" | grep -Evq '=(success|null|skipped|neutral)$' && [ -n "$runs" ]; then
               echo "$runs"; echo "::error::Une vérification exigée a échoué"; exit 1
             fi
-            # Deux jobs s'appellent `build` (validate.yml et docs.yml) : on
-            # attend que TOUS les runs retenus aient conclu, pas seulement le
-            # premier de chaque nom.
-            ok=$(echo "$runs" | grep '=success$' | cut -d= -f1 | sort -u | grep -c . || true)
+            # On attend que TOUS les runs retenus aient conclu, pas seulement
+            # le premier de chaque nom (un commit peut en porter plusieurs).
+            ok=$(echo "$runs" | grep -E '=(success|skipped|neutral)$' | cut -d= -f1 | sort -u | grep -c . || true)
             if ! echo "$runs" | grep -q '=null$' && [ "$ok" -ge "$want" ]; then
               echo "$runs"; exit 0
             fi
@@ -72,7 +79,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -87,6 +94,12 @@ jobs:
           grep -q 'idf-mobilite-traffic-card' dist/idf-mobilite-cards.js
           grep -q 'idf-mobilite-next-card' dist/idf-mobilite-cards.js
           grep -qF "\"${GITHUB_REF_NAME#v}\"" dist/idf-mobilite-cards.js
+      # La provenance du bundle est vérifiable : `gh attestation verify
+      # idf-mobilite-cards.js -R FiveElements/ha-idf-mobilite-cards`.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/idf-mobilite-cards.js
+      # Notes générées selon les catégories en français de .github/release.yml.
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: dist/idf-mobilite-cards.js
