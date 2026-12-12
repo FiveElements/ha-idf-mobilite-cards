@@ -25,6 +25,7 @@ s'affiche quand même s'il est publié.
 | *À jour*, *Récent*, *Périmé*, *Repris au démarrage*, *Aucune donnée* | `freshness` | La fraîcheur du tableau de l'arrêt ; *Périmé* est mis en évidence |
 | *il y a 3 min* | `last_update`, sinon `data_age` | L'âge des données, qui avance entre deux mises à jour |
 | *prochain relevé à 10:01* | `next_poll` | L'heure du prochain relevé prévu |
+| *Synchronisation : permanente*, *jusqu'à 12:30*, *désactivée*… | `sync_mode`, `sync_until` (v0.5.0) | La synchronisation de l'arrêt ; voir plus bas |
 
 Les libellés sont ceux du capteur « Niveau de collecte » de l'intégration.
 
@@ -36,6 +37,29 @@ et une automatisation décide quand relever. La carte l'écrit sobrement :
 *Interrogation automatique désactivée : l'arrêt n'est relevé qu'à la
 demande.*, avec la fraîcheur et l'âge des données. Ce n'est pas une erreur :
 pas de bandeau d'alerte.
+
+### Synchronisation
+
+Avec l'intégration **v0.5.0** ou plus récente, chaque arrêt porte une ligne
+de synchronisation :
+
+- *Synchronisation : permanente* (`sync_mode: on`) ;
+- *Synchronisation : jusqu'à 12:30*, ou *jusqu'au 13/12 à 09:00* si la fin
+  n'est pas aujourd'hui (`sync_mode: timed` et `sync_until`, dans le fuseau
+  de Home Assistant) ; une fin déjà passée s'écrit *Synchronisation :
+  expirée*, jamais une heure dépassée ;
+- *Synchronisation : désactivée* (`sync_mode: off`) : l'intégration ne relève
+  plus l'arrêt (niveau « Suspendu »). C'est une pause voulue, pas une
+  erreur : cette ligne remplace la raison et l'intervalle, et *Périmé* n'est
+  pas mis en évidence, puisque des données qui vieillissent sont attendues.
+
+Sans `sync_mode` (intégration plus ancienne), ou avec une valeur que la carte
+ne connaît pas, la ligne n'apparaît pas.
+
+La carte **ne propose aucun bouton** : la synchronisation se pilote par les
+entités de l'appareil de l'arrêt dans l'intégration (sélecteur de mode,
+durée, bouton), que vous pouvez placer sur le même tableau de bord. Comme
+toutes ces cartes, elle n'appelle jamais de service.
 
 ## Quota PRIM du jour
 

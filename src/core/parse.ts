@@ -2,6 +2,7 @@ import type { HassEntity } from './ha-types';
 import {
   FRESHNESS,
   INTERESTS,
+  SYNC_MODES,
   type CollectInfo,
   type Departure,
   type LineInfo,
@@ -174,6 +175,8 @@ const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined 
 function parseCollect(a: Raw): CollectInfo | undefined {
   if (!Object.hasOwn(a, 'interest')) return undefined;
   const freshness = oneOf(FRESHNESS, a.freshness);
+  // La synchronisation (v0.5.0) : absente avant, ou pour un mode inconnu.
+  const sync = oneOf(SYNC_MODES, a.sync_mode);
   return {
     interest: oneOf(INTERESTS, a.interest) ?? null,
     reason: strOrNull(a.interest_reason),
@@ -181,8 +184,13 @@ function parseCollect(a: Raw): CollectInfo | undefined {
     ...(freshness ? { freshness } : {}),
     dataAge: numOrNull(a.data_age),
     nextPoll: strOrNull(a.next_poll),
+    ...(sync ? { sync: { mode: sync, until: dateOrNull(a.sync_until) } } : {}),
   };
 }
+
+/** Une date ISO lisible, ou `null`. */
+const dateOrNull = (v: unknown): string | null =>
+  typeof v === 'string' && Number.isFinite(new Date(v).getTime()) ? v : null;
 
 const attributesOf = (entity: HassEntity | undefined): Raw =>
   entity && isRecord(entity.attributes) ? entity.attributes : {};

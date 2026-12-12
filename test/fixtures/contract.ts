@@ -239,15 +239,26 @@ export const V1 = {
   poll_interval: 60,
   freshness: 'fresh',
   data_age: 30,
+  sync_mode: 'timed',
+  sync_until: '2026-12-12T11:00:00+00:00',
 };
 
 /**
  * Les clés que l'intégration publie sans que les cartes de départ et de
  * trafic les lisent : les retirer de V1 ne doit rien changer à leur rendu.
- * La carte collecte, elle, lit les clés de collecte (`interest`…).
+ * La carte collecte, elle, lit les clés de collecte (`interest`, `sync_mode`…).
  */
 export const V1_UNREAD = {
-  stop: ['next_poll', 'interest', 'interest_reason', 'poll_interval', 'freshness', 'data_age'],
+  stop: [
+    'next_poll',
+    'interest',
+    'interest_reason',
+    'poll_interval',
+    'freshness',
+    'data_age',
+    'sync_mode',
+    'sync_until',
+  ],
   walk: ['source'],
   departure: ['observed_at'],
 };

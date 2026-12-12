@@ -186,6 +186,43 @@ describe('relecture de la collecte et du quota', () => {
     });
   });
 
+  it('la synchronisation (v0.5.0) : liste fermée, date valide ou null', () => {
+    const base = { interest: 'hot', interest_reason: 'sync' };
+    // Forme v0.4 : sans sync_mode, la collecte garde exactement sa forme.
+    expect(
+      parseStop(entity({ ...base, sync_until: '2026-12-12T11:00:00+00:00' })).collect
+    ).toStrictEqual({
+      interest: 'hot',
+      reason: 'sync',
+      pollInterval: null,
+      dataAge: null,
+      nextPoll: null,
+    });
+    const until = '2026-12-13T08:00:00+00:00';
+    expect(
+      parseStop(entity({ ...base, sync_mode: 'timed', sync_until: until })).collect?.sync
+    ).toEqual({
+      mode: 'timed',
+      until,
+    });
+    expect(parseStop(entity({ ...base, sync_mode: 'on', sync_until: null })).collect?.sync).toEqual(
+      {
+        mode: 'on',
+        until: null,
+      }
+    );
+    for (const bad of ['demain', 42, '', {}]) {
+      expect(
+        parseStop(entity({ ...base, sync_mode: 'timed', sync_until: bad })).collect?.sync,
+        JSON.stringify(bad)
+      ).toEqual({ mode: 'timed', until: null });
+    }
+    // Une valeur hors de la liste fermée est ignorée : la clé reste absente.
+    const odd = parseStop(entity({ ...base, sync_mode: 'auto', sync_until: until })).collect;
+    expect(odd?.reason).toBe('sync');
+    expect(odd && 'sync' in odd).toBe(false);
+  });
+
   it('relit un capteur de quota et les compteurs, avec repli', () => {
     const quota = { ...entity({ limit_day: 20000, planned_per_day: 'beaucoup' }), state: '1234' };
     expect(parseQuota(quota)).toEqual({

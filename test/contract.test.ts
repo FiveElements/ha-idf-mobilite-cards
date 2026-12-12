@@ -66,6 +66,7 @@ describe('contrat d’attributs', () => {
       freshness: 'fresh',
       dataAge: 30,
       nextPoll: '2026-12-12T09:00:30+00:00',
+      sync: { mode: 'timed', until: '2026-12-12T11:00:00+00:00' },
     });
   });
 
@@ -128,6 +129,8 @@ describe('contrat d’attributs', () => {
       "À jour, il y a moins d'une minute",
       'prochain relevé à 10:00',
     ]);
+    expect($(v1, '.cs-note.sync')?.textContent).toBe("Synchronisation : jusqu'à 12:00");
+    expect($(old, '.sync')).toBeNull();
   });
 
   // V1 sans les clés que les cartes de départ et de trafic ne lisent pas.
@@ -150,6 +153,7 @@ describe('contrat d’attributs', () => {
     'les clés publiées mais non lues ne changent rien au rendu de %s',
     async (tag, config) => {
       expect(bare).not.toHaveProperty('freshness');
+      expect(bare).not.toHaveProperty('sync_mode');
       expect(bare).toHaveProperty('walk.minutes', 7);
       const full = await mountCard(tag, config, hass(V1));
       const without = await mountCard(tag, config, hass(bare));

@@ -123,6 +123,17 @@ export const INTERESTS: readonly Interest[] = ['hot', 'warm', 'cold', 'suspended
 export type Freshness = 'fresh' | 'recent' | 'stale' | 'restored' | 'none';
 export const FRESHNESS: readonly Freshness[] = ['fresh', 'recent', 'stale', 'restored', 'none'];
 
+/** Le mode de synchronisation d'un arrêt (intégration v0.5.0) : une liste fermée. */
+export type SyncMode = 'off' | 'on' | 'timed';
+export const SYNC_MODES: readonly SyncMode[] = ['off', 'on', 'timed'];
+
+/** La synchronisation d'un arrêt, relue et assainie. */
+export interface SyncInfo {
+  mode: SyncMode;
+  /** Fin d'une synchronisation limitée dans le temps (ISO), ou `null`. */
+  until: string | null;
+}
+
 /** Ce que l'intégration dit de la collecte d'un arrêt, relu et assaini. */
 export interface CollectInfo {
   /** Le niveau ; `null` s'il est vide ou inconnu de ces cartes. */
@@ -137,6 +148,8 @@ export interface CollectInfo {
   dataAge: number | null;
   /** Prochain relevé prévu (ISO), ou `null`. */
   nextPoll: string | null;
+  /** Absente avant l'intégration v0.5.0, ou pour un mode que ces cartes ne connaissent pas. */
+  sync?: SyncInfo;
 }
 
 /** Un capteur de quota de l'appareil « API PRIM », relu et assaini. */

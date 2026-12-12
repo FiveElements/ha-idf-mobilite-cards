@@ -22,7 +22,14 @@ import {
   resolveApi,
 } from '../core/resolve';
 import { formatClock } from '../core/time';
-import type { CollectInfo, IdfCardConfig, QuotaData, RenderCtx, StopView } from '../core/types';
+import type {
+  CollectInfo,
+  IdfCardConfig,
+  QuotaData,
+  RenderCtx,
+  StopView,
+  SyncInfo,
+} from '../core/types';
 import { notice, srOnly } from '../core/ui/parts';
 
 export const TAG = 'idf-mobilite-collect-card';
@@ -67,6 +74,31 @@ export function ageLabel(collect: CollectInfo, lastUpdate: string | null, now: n
   if (minutes < 1) return t('collect.age_now');
   if (minutes < 60) return t('collect.age_min', { n: minutes });
   return t('collect.age_h', { n: Math.floor(minutes / 60) });
+}
+
+/** « 13/12/2026 », ou « 13/12 » sans l'année, dans le fuseau donné. */
+const dayOf = (date: Date, timeZone: string, year: boolean): string =>
+  new Intl.DateTimeFormat('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    ...(year ? { year: 'numeric' } : {}),
+    timeZone,
+  }).format(date);
+
+/**
+ * La ligne de synchronisation : désactivée, permanente, ou jusqu'à une heure
+ * (avec le jour si ce n'est pas aujourd'hui). Une fin passée est « expirée »,
+ * jamais une heure déjà dépassée.
+ */
+export function syncLabel(sync: SyncInfo, now: number, timeZone: string): string {
+  if (sync.mode !== 'timed') return t(`collect.sync.${sync.mode}`);
+  if (sync.until === null) return t('collect.sync.timed');
+  const until = new Date(sync.until);
+  if (until.getTime() <= now) return t('collect.sync.expired');
+  const time = formatClock(until, timeZone);
+  return dayOf(until, timeZone, true) === dayOf(new Date(now), timeZone, true)
+    ? t('collect.sync.until', { time })
+    : t('collect.sync.until_day', { day: dayOf(until, timeZone, false), time });
 }
 
 /** Le libellé d'une raison ; une raison que ces cartes ne connaissent pas reste neutre. */
@@ -292,6 +324,12 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
     // choix de l'utilisateur, pas une panne. Une phrase sobre remplace la
     // raison et l'intervalle, qui la répéteraient.
     const manual = c.interest === 'manual';
+    // Synchronisation désactivée : une pause voulue, pas une panne. Sa ligne
+    // remplace la raison et l'intervalle, et des données qui vieillissent
+    // n'y sont pas une alerte.
+    const off = c.sync?.mode === 'off';
+    const quiet = manual || off;
+    const sync = c.sync ? syncLabel(c.sync, ctx.now, ctx.timeZone) : '';
     const age = c.freshness === 'none' ? '' : ageLabel(c, s.data.lastUpdate, ctx.now);
     const fresh = c.freshness ? t(`collect.freshness.${c.freshness}`) : '';
     const next = c.nextPoll ? formatClock(c.nextPoll, ctx.timeZone) : '';
@@ -308,13 +346,14 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
             : nothing
         }
       </div>
+      ${sync ? html`<p class="cs-note sync">${sync}</p>` : nothing}
       ${manual ? html`<p class="cs-note manual">${t('collect.manual')}</p>` : nothing}
       <ul class="facts">
-        ${!manual && c.reason ? html`<li class="reason">${reasonLabel(c.reason)}</li>` : nothing}
-        ${manual ? nothing : html`<li class="interval">${intervalLabel(c.pollInterval)}</li>`}
+        ${!quiet && c.reason ? html`<li class="reason">${reasonLabel(c.reason)}</li>` : nothing}
+        ${quiet ? nothing : html`<li class="interval">${intervalLabel(c.pollInterval)}</li>`}
         ${
           fresh || age
-            ? html`<li class="age ${c.freshness === 'stale' ? 'stale' : ''}">
+            ? html`<li class="age ${c.freshness === 'stale' && !off ? 'stale' : ''}">
                 ${[fresh, age].filter(Boolean).join(', ')}
               </li>`
             : nothing
