@@ -143,6 +143,20 @@ function tooOld(data: StopData, now: number): boolean {
   return Number.isFinite(at) && now - at > STALE_AFTER_MS;
 }
 
+/**
+ * Vrai si l'interrogation est suspendue *et* que cela se voit. `polling` dit
+ * seulement que l'intégration n'a plus de minuterie (`pref_disable_polling`) :
+ * une automatisation qui appelle `homeassistant.update_entity` garde alors
+ * l'arrêt à jour, et un bandeau « interrogation suspendue » sur des horaires
+ * d'il y a une minute serait faux. Il ne paraît que si le dernier relevé est
+ * trop ancien, ou inconnu.
+ */
+export function pollingSuspended(data: StopData, now: number): boolean {
+  if (data.polling) return false;
+  const at = data.lastUpdate ? new Date(data.lastUpdate).getTime() : Number.NaN;
+  return !Number.isFinite(at) || now - at > STALE_AFTER_MS;
+}
+
 /** Le prédicat « cet horaire n'est plus actualisé » d'un arrêt : son quai a échoué, ou tout l'arrêt est trop ancien. */
 export function staleDeparture(data: StopData, now: number): (d: Departure) => boolean {
   const quays = failedQuays(data.errors);

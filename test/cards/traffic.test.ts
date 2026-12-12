@@ -221,12 +221,21 @@ describe('carte état du trafic', () => {
       {
         entity_id: A,
         device: 'dev_chatelet',
-        attributes: stopAttributes({ polling: false, lines: [LINES.m14] }),
+        attributes: stopAttributes({ polling: false, last_update: '2026-12-12T08:30:00+00:00', lines: [LINES.m14] }),
       },
     ]);
     const el = await mountCard('idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }, h);
     expect($(el, '.empty.state')?.textContent).toContain('interrogation suspendue');
     expect($$(el, '.tl')).toHaveLength(1);
+    const fresh = makeHass([
+      {
+        entity_id: A,
+        device: 'dev_chatelet',
+        attributes: stopAttributes({ polling: false, lines: [LINES.m14] }),
+      },
+    ]);
+    const ok = await mountCard('idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }, fresh);
+    expect($(ok, '.empty.state')).toBeNull();
   });
 
   it('garde le nœud de chaque ligne quand la liste se décale (focus)', async () => {

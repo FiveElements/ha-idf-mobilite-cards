@@ -81,8 +81,10 @@ Si un quai de l'arrêt n'a pas répondu au dernier relevé, l'intégration garde
 ses passages encore à venir : la carte l'écrit sous l'en-tête (« Données de
 09:52 : mise à jour en échec ») et passe ces horaires en italique atténué.
 Elle fait de même quand le dernier relevé date de plus de 20 minutes. Si
-l'intégration a suspendu l'interrogation de l'arrêt, un bandeau
-« Interrogation suspendue » remplace « Aucun départ prévu ».
+l'intégration n'interroge plus l'arrêt d'elle-même et que ce relevé est
+ancien, un bandeau « Interrogation suspendue » remplace « Aucun départ
+prévu ». Des relevés déclenchés par une automatisation
+(`homeassistant.update_entity`) n'affichent pas ce bandeau.
 
 ## Le bandeau des messages
 

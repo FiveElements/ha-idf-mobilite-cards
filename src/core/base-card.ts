@@ -8,7 +8,7 @@ import {
 } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { t } from '../localize';
-import { isStale } from './departures';
+import { isStale, pollingSuspended } from './departures';
 import type { HomeAssistant } from './ha-types';
 import { resolveStops } from './resolve';
 import { formatClock, resolveTimeZone } from './time';
@@ -173,13 +173,13 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
 
   /**
    * Les bandeaux d'état d'un arrêt, communs aux cartes : interrogation
-   * suspendue (contrat v1, `polling`), puis horaires non actualisés (un quai
+   * suspendue (contrat v1, `polling`, seulement si le relevé vieillit), puis horaires non actualisés (un quai
    * en échec, ou un relevé trop ancien). Le texte brut des erreurs n'est
    * jamais affiché.
    */
   protected stateNotices(data: StopData, ctx: RenderCtx<C>): TemplateResult[] {
     const out: TemplateResult[] = [];
-    if (!data.polling) out.push(notice(t('common.polling_off'), 'state'));
+    if (pollingSuspended(data, ctx.now)) out.push(notice(t('common.polling_off'), 'state'));
     else if (isStale(data, ctx.now)) {
       const time = updateClock(data.lastUpdate, ctx.timeZone);
       out.push(

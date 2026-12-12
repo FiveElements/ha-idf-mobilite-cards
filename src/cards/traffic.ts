@@ -14,6 +14,7 @@ import {
   type ConfigForm,
 } from '../core/editor';
 import type { HomeAssistant } from '../core/ha-types';
+import { pollingSuspended } from '../core/departures';
 import { parseLine } from '../core/parse';
 import { firstStopDevice } from '../core/resolve';
 import { compareLines, lineStatus, messagesForLine } from '../core/traffic';
@@ -147,7 +148,8 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
     // Un arrêt introuvable ou indisponible est signalé, jamais passé sous
     // silence : ses lignes et ses messages manquent, et la carte ne doit pas
     // conclure « Trafic normal » ni « Aucun incident » à sa place. Un arrêt
-    // dont l'interrogation est suspendue l'est aussi : ses messages vieillissent.
+    // dont l'interrogation est suspendue et le relevé ancien l'est aussi : ses
+    // messages vieillissent.
     const problems = ctx.stops.flatMap((s) => {
       if (s.status === 'missing')
         return [notice(t('common.stop_missing', { ref: s.ref }), 'problem')];
@@ -158,9 +160,9 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
             : notice(t('traffic_card.stop_unavailable', { name: s.name }), 'problem'),
         ];
       }
-      return s.data.polling
-        ? []
-        : [notice(t('traffic_card.stop_polling', { name: s.name }), 'state')];
+      return pollingSuspended(s.data, ctx.now)
+        ? [notice(t('traffic_card.stop_polling', { name: s.name }), 'state')]
+        : [];
     });
     const { lines, messages, departures, errors } = collectLines(ctx);
     if (lines.length === 0) {
