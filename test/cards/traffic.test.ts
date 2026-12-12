@@ -69,6 +69,9 @@ describe('carte état du trafic', () => {
     expect($$(el, '.tl button')[index]?.getAttribute('aria-expanded')).toBe('true');
     expect($$(el, 'ul.messages li')).toHaveLength(1);
     expect($(el, '.msg-title')?.textContent).toBe('Travaux');
+    // Le chevron répète aria-expanded : il est décoratif.
+    expect($(el, '.tl .chev')?.getAttribute('icon')).toBe('mdi:chevron-up');
+    expect($(el, '.tl .chev')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('un message partagé par deux arrêts n’apparaît qu’une fois', async () => {

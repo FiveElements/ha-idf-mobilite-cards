@@ -376,9 +376,30 @@ describe('carte tableau des départs', () => {
     await click(el, '.banner button.toggle');
     expect($$(el, 'ul.messages li')).toHaveLength(5);
     expect($(el, 'button.more')?.textContent?.trim()).toBe('Afficher les 3 autres messages');
+    const more = $(el, 'button.more');
+    expect(more?.getAttribute('aria-expanded')).toBe('false');
+    if (more instanceof HTMLButtonElement) more.focus();
     await click(el, 'button.more');
     expect($$(el, 'ul.messages li')).toHaveLength(8);
-    expect($(el, 'button.more')).toBeNull();
+    // Le bouton reste, bascule, et garde le focus : on peut replier.
+    expect($(el, 'button.more')).toBe(more);
+    expect(more?.textContent?.trim()).toBe('Afficher moins');
+    expect(more?.getAttribute('aria-expanded')).toBe('true');
+    expect(el.shadowRoot?.activeElement).toBe(more);
+    await click(el, 'button.more');
+    expect($$(el, 'ul.messages li')).toHaveLength(5);
+    expect(more?.textContent?.trim()).toBe('Afficher les 3 autres messages');
+    expect(more?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('bandeau : chaque ligne touchée n’est lue qu’une fois, le chevron est décoratif', async () => {
+    const el = await mount({ departures: [dep('t3a', 4)], messages: [msg(['t3a'])] });
+    const lines = $(el, '.banner-lines');
+    expect(lines?.querySelector('.lp')?.getAttribute('aria-hidden')).toBe('true');
+    expect(lines?.querySelector('.lp')?.textContent?.trim()).toBe('T3a');
+    expect(lines?.querySelector('.sr-only')?.textContent).toBe(' Tramway ligne T3a,');
+    expect($(el, '.banner .chev')?.getAttribute('aria-hidden')).toBe('true');
+    expect($(el, '.banner .chev')?.getAttribute('icon')).toBe('mdi:chevron-down');
   });
 
   it('bandeau : l’état publié par l’intégration prime', async () => {

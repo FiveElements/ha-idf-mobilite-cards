@@ -205,7 +205,11 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
             @click=${() => ctx.toggle(key)}
           >
             ${content}
-            <ha-icon class="chev" icon=${open ? 'mdi:chevron-up' : 'mdi:chevron-down'}></ha-icon>
+            <ha-icon
+              class="chev"
+              icon=${open ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+              aria-hidden="true"
+            ></ha-icon>
           </button>
           ${open ? messageList(msgs, { open: ctx.isOpen(more), toggle: () => ctx.toggle(more) }) : nothing}
         </div>`;

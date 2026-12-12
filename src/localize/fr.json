@@ -18,6 +18,7 @@
     "delay": "{n} min de retard, prévu à {time}",
     "polling_off": "Interrogation suspendue : horaires et messages ne sont plus actualisés",
     "show_more": "Afficher les {n} autres messages",
+    "show_less": "Afficher moins",
     "quay": "Quai",
     "walk": "{n} min à pied",
     "walk_distance": "{n} min à pied ({m} m)"
@@ -104,6 +105,10 @@
     "show_leave": "Heure de départ à pied",
     "show_leave_helper": "Affiché seulement si le temps de marche est configuré dans l'intégration."
   },
+  "severity": {
+    "perturbation": "Perturbation",
+    "information": "Information"
+  },
   "scope": {
     "stop": "À cet arrêt",
     "network": "Tout le réseau"
@@ -112,6 +117,7 @@
     "in": "Partir dans {n} min",
     "now": "Partez maintenant",
     "chip": "{n} min",
-    "chip_now": "Partez"
+    "chip_now": "Partez",
+    "late": "trop tard pour partir à pied"
   }
 }

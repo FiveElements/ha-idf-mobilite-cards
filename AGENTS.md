@@ -295,9 +295,12 @@ lu et pictogramme. L'indice perd son préfixe de réseau (`NETWORK_PREFIX` :
 RER, Transilien, TER, Train) ; sans `text_color` valide, il s'écrit en noir
 ou blanc selon la luminance du fond (`lineTextColor`).
 
-Contrastes : le thème `light` assombrit `--idf-warn` et `--idf-ok`, le thème
-`ha` écrit temps et focus en `--primary-text-color` (le bleu primaire ne
-fait pas 3:1 sur blanc). « À quai » pulse en **opacité** (jamais
+Contrastes : les thèmes `light` et `ha` assombrissent `--idf-warn` et
+`--idf-ok` ; le thème `ha` écrit temps et focus en `--primary-text-color`
+(le bleu primaire ne fait pas 3:1 sur blanc) et mêle le rouge d'erreur à
+cette couleur, pour tenir 4,5:1 sur une carte claire comme sombre. Un passage
+trop juste à pied est atténué en couleur (`--idf-muted`), jamais en
+opacité. `test/styles.test.ts` calcule ces ratios. « À quai » pulse en **opacité** (jamais
 `visibility`, qui sortait le texte de l'arbre d'accessibilité), quatre fois.
 `ha-card` est un conteneur (`container-type: inline-size`) : sous 420 px, le
 tableau passe la destination sur deux lignes et garde un horaire par rangée. Les couleurs de
