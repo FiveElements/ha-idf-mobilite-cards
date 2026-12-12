@@ -221,7 +221,11 @@ describe('carte état du trafic', () => {
       {
         entity_id: A,
         device: 'dev_chatelet',
-        attributes: stopAttributes({ polling: false, last_update: '2026-12-12T08:30:00+00:00', lines: [LINES.m14] }),
+        attributes: stopAttributes({
+          polling: false,
+          last_update: '2026-12-12T08:30:00+00:00',
+          lines: [LINES.m14],
+        }),
       },
     ]);
     const el = await mountCard('idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }, h);

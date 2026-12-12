@@ -325,7 +325,11 @@ describe('carte tableau des départs', () => {
   });
 
   it('« Interrogation suspendue » quand polling vaut false, sans « Aucun départ »', async () => {
-    const el = await mount({ polling: false, last_update: '2026-12-12T08:30:00+00:00', departures: [] });
+    const el = await mount({
+      polling: false,
+      last_update: '2026-12-12T08:30:00+00:00',
+      departures: [],
+    });
     expect(text(el)).toContain('Interrogation suspendue');
     expect(text(el)).not.toContain('Aucun départ prévu');
     const on = await mount({ polling: true, departures: [] });
