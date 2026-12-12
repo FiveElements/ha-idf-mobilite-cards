@@ -1,8 +1,9 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
 import { t } from '../../localize';
-import { DEFAULT_LINE_COLOR, DEFAULT_LINE_TEXT, safeColor } from '../color';
-import { delayOf, timeLabel } from '../time';
+import { DEFAULT_LINE_COLOR, lineTextColor, safeColor } from '../color';
+import { NETWORK_PREFIX } from '../departures';
+import { delayOf, formatClock, leaveLabel, timeLabel } from '../time';
 import { severityClass } from '../traffic';
 import type { Departure, LineInfo, TrafficMessage } from '../types';
 
@@ -16,33 +17,52 @@ import type { Departure, LineInfo, TrafficMessage } from '../types';
 const isRer = (line: LineInfo): boolean =>
   line.network.toUpperCase().includes('RER') || /^rer\b/i.test(line.line_label);
 
-/** Pictogramme de mode : carré bleu nuit (rond pour le métro). */
-export function modePicto(line: LineInfo): TemplateResult {
-  const mode = line.mode;
-  if (mode === 'metro') return modeBox('metro', t('mode.metro'), 'M');
-  if (mode === 'tram') return modeBox('tram', t('mode.tram'), 'T');
-  if (mode === 'rail' && isRer(line)) return modeBox('rer', t('mode.rer'), 'RER');
-  if (mode === 'rail') return modeIcon(t('mode.rail'), 'mdi:train');
-  if (mode === 'cableway' || mode === 'funicular') return modeIcon(t('mode.cable'), 'mdi:gondola');
-  return modeIcon(t('mode.bus'), 'mdi:bus');
+interface Mode {
+  cls: string;
+  label: string;
+  letters?: string;
+  icon?: string;
 }
 
-const modeBox = (cls: string, label: string, letters: string): TemplateResult =>
-  html`<span class="mp ${cls}" title=${label} aria-hidden="true">${letters}</span>`;
+/**
+ * Le mode d'une ligne : classe, libellé lu par un lecteur d'écran, et lettres
+ * ou icône du pictogramme. Une seule table pour les deux usages : un mode
+ * corrigé d'un seul côté donnerait un pictogramme et un libellé contradictoires.
+ */
+export function modeOf(line: LineInfo): Mode {
+  const mode = line.mode;
+  if (mode === 'metro') return { cls: 'metro', label: t('mode.metro'), letters: 'M' };
+  if (mode === 'tram') return { cls: 'tram', label: t('mode.tram'), letters: 'T' };
+  if (mode === 'rail' && isRer(line)) return { cls: 'rer', label: t('mode.rer'), letters: 'RER' };
+  if (mode === 'rail') return { cls: 'icon', label: t('mode.rail'), icon: 'mdi:train' };
+  if (mode === 'cableway' || mode === 'funicular') {
+    return { cls: 'icon', label: t('mode.cable'), icon: 'mdi:gondola' };
+  }
+  return { cls: 'icon', label: t('mode.bus'), icon: 'mdi:bus' };
+}
 
-const modeIcon = (label: string, icon: string): TemplateResult =>
-  html`<span class="mp icon" title=${label} aria-hidden="true"
-    ><ha-icon icon=${icon}></ha-icon
-  ></span>`;
+/** Pictogramme de mode : carré (rond pour le métro), dont les couleurs suivent le thème. */
+export function modePicto(line: LineInfo): TemplateResult {
+  const m = modeOf(line);
+  return m.icon
+    ? html`<span class="mp icon" title=${m.label} aria-hidden="true"
+        ><ha-icon icon=${m.icon}></ha-icon
+      ></span>`
+    : html`<span class="mp ${m.cls}" title=${m.label} aria-hidden="true">${m.letters}</span>`;
+}
 
 /** La forme de l'indice de ligne selon le mode. */
 export function lineShape(mode: string): 'metro' | 'tram' | 'rail' | 'bus' {
   return mode === 'metro' || mode === 'tram' || mode === 'rail' ? mode : 'bus';
 }
 
-/** L'indice affiché : « RER C » devient « C », l'indice manquant devient « ? ». */
+/**
+ * L'indice affiché : « RER C » devient « C », « Transilien L » devient « L »
+ * (la signalétique n'écrit que la lettre dans le cartouche), l'indice
+ * manquant devient « ? ».
+ */
 export function lineText(line: LineInfo): string {
-  return (line.line_label || line.line_name || '?').replace(/^RER\s+/i, '');
+  return (line.line_label || line.line_name || '?').replace(NETWORK_PREFIX, '');
 }
 
 /**
@@ -52,64 +72,145 @@ export function lineText(line: LineInfo): string {
 export function linePicto(line: LineInfo): TemplateResult {
   const label = lineText(line);
   const shape = lineShape(line.mode);
+  const background = safeColor(line.color, DEFAULT_LINE_COLOR);
   const style = styleMap({
-    '--lc': safeColor(line.color, DEFAULT_LINE_COLOR),
-    '--lt': safeColor(line.text_color, DEFAULT_LINE_TEXT),
+    '--lc': background,
+    '--lt': lineTextColor(line.text_color, background),
   });
   return html`<span class="lp ${shape} ${label.length > 3 ? 'long' : ''}" style=${style}
     >${label}</span
   >`;
 }
 
+/** Le nom lu d'une ligne : « Métro ligne 14 ». */
+export const lineName = (line: LineInfo): string =>
+  `${modeOf(line).label} ${t('mode.line', { label: lineText(line) })}`;
+
 /** Pictogramme de mode suivi de l'indice de ligne, lus ensemble par un lecteur d'écran. */
 export function picto(line: LineInfo): TemplateResult {
-  const label = `${modeName(line)} ${t('mode.line', { label: lineText(line) })}`;
-  return html`<span class="picto" role="img" aria-label=${label}
+  return html`<span class="picto" role="img" aria-label=${lineName(line)}
     >${modePicto(line)}${linePicto(line)}</span
   >`;
 }
 
-function modeName(line: LineInfo): string {
-  if (line.mode === 'metro') return t('mode.metro');
-  if (line.mode === 'tram') return t('mode.tram');
-  if (line.mode === 'rail') return isRer(line) ? t('mode.rer') : t('mode.rail');
-  if (line.mode === 'cableway' || line.mode === 'funicular') return t('mode.cable');
-  return t('mode.bus');
-}
+/** Un texte réservé aux lecteurs d'écran. */
+export const srOnly = (text: string): TemplateResult => html`<span class="sr-only">${text}</span>`;
 
-/** La colonne « temps » d'un passage, avec la pastille de retard éventuelle. */
-export function timeCell(dep: Departure, now: number, timeZone: string): TemplateResult {
+/**
+ * La colonne « temps » d'un passage, avec la pastille de retard éventuelle.
+ *
+ * Ce que l'apparence seule dit (italique d'un horaire théorique, « + 3 »,
+ * tiret d'un horaire inconnu) est doublé d'un texte pour les lecteurs
+ * d'écran : un `title` n'est pas lu en navigation normale. `stale` : le
+ * quai n'a pas répondu, l'horaire vient d'un relevé précédent ; il s'affiche
+ * comme un horaire théorique. `late` : trop juste pour l'attraper à pied
+ * (contrat v1, `leave_at`), l'horaire est atténué.
+ */
+export function timeCell(
+  dep: Departure,
+  now: number,
+  timeZone: string,
+  { stale = false, late = false }: { stale?: boolean; late?: boolean } = {}
+): TemplateResult {
   const label = timeLabel(dep, now, timeZone);
-  const delay = delayOf(dep, timeZone);
+  const theoretical = label.theoretical || (stale && label.kind !== 'status');
+  const delay =
+    label.kind === 'minutes' || label.kind === 'clock' ? delayOf(dep, timeZone) : undefined;
   const classes = ['time', label.kind];
-  if (label.theoretical) classes.push('theoretical');
+  if (theoretical) classes.push('theoretical');
   if (label.blink) classes.push('blink');
-  return html`<span
-    class=${classes.join(' ')}
-    title=${label.theoretical ? t('common.theoretical') : nothing}
-    >${label.text}${label.unit ? html`<small>${label.unit}</small>` : nothing}${
+  const hint = stale ? t('common.stale_time') : t('common.theoretical');
+  return html`<span class="tc ${late ? 'late' : ''}"
+    ><span class=${classes.join(' ')} title=${theoretical ? hint : nothing}
+      ><span aria-hidden=${label.kind === 'unknown' ? 'true' : nothing}>${label.text}</span>${
+        label.unit ? html`<small>${label.unit}</small>` : nothing
+      }</span
+    >${label.kind === 'unknown' ? srOnly(t('common.unknown_time')) : nothing}${
+      theoretical ? srOnly(`, ${hint}`) : nothing
+    }${
       delay
-        ? html`<span class="delay" title=${t('common.planned_at', { time: delay.planned })}
-            >+${delay.minutes}</span
-          >`
+        ? html`<span
+              class="delay"
+              aria-hidden="true"
+              title=${t('common.planned_at', { time: delay.planned })}
+              >+${delay.minutes}</span
+            >${srOnly(`, ${t('common.delay', { n: delay.minutes, time: delay.planned })}`)}`
         : nothing
     }</span
   >`;
 }
 
-/** La liste dépliée des messages trafic. Le texte garde ses retours à la ligne par CSS. */
-export function messageList(messages: readonly TrafficMessage[]): TemplateResult {
+/** Au-delà, la liste dépliée s'arrête et propose d'afficher la suite. */
+export const MESSAGE_LIMIT = 5;
+
+/**
+ * La liste dépliée des messages trafic. Le texte garde ses retours à la ligne
+ * par CSS. Avec `more`, la liste s'arrête à `MESSAGE_LIMIT` messages et un
+ * bouton déplie le reste : un arrêt peut en porter des centaines.
+ */
+export function messageList(
+  messages: readonly TrafficMessage[],
+  more?: { open: boolean; toggle: () => void }
+): TemplateResult {
+  const capped = more && !more.open && messages.length > MESSAGE_LIMIT;
+  const shown = capped ? messages.slice(0, MESSAGE_LIMIT) : messages;
   return html`<ul class="messages">
-    ${messages.map(
-      (m) =>
-        html`<li class=${severityClass(m.severity)}>
-          ${m.title ? html`<div class="msg-title">${m.title}</div>` : nothing}
-          <div class="msg-text">${m.text}</div>
-        </li>`
-    )}
-  </ul>`;
+      ${shown.map(
+        (m) =>
+          html`<li class=${severityClass(m.severity)}>
+            ${
+              m.category === 'equipment'
+                ? html`<ha-icon
+                    class="msg-icon"
+                    icon="mdi:elevator-passenger-off"
+                    aria-hidden="true"
+                  ></ha-icon>`
+                : nothing
+            }${m.scope === 'stop' || m.scope === 'network' ? html`<span class="scope">${t(`scope.${m.scope}`)}</span>` : nothing}
+            ${m.title ? html`<div class="msg-title">${m.title}</div>` : nothing}
+            <div class="msg-text">${m.text}</div>
+          </li>`
+      )}
+    </ul>
+    ${
+      capped
+        ? html`<button class="more" @click=${more.toggle}>
+            ${t('common.show_more', { n: messages.length - MESSAGE_LIMIT })}
+          </button>`
+        : nothing
+    }`;
 }
 
 /** Un message d'état (vide, indisponible, introuvable). */
 export const notice = (text: string, extra = ''): TemplateResult =>
   html`<div class="empty ${extra}">${text}</div>`;
+
+/** L'heure d'un relevé, pour les bandeaux d'état ; vide si illisible. */
+export const updateClock = (iso: string | null, timeZone: string): string =>
+  iso ? formatClock(iso, timeZone) : '';
+
+/**
+ * La pastille « Partir dans » du premier passage d'une liste qu'on peut encore
+ * attraper à pied (contrat v1, `leave_at`), ou rien.
+ */
+export function leaveChip(
+  departures: readonly Departure[],
+  now: number,
+  long: boolean
+): TemplateResult | typeof nothing {
+  for (const d of departures) {
+    const leave = leaveLabel(d, now);
+    if (!leave || leave.kind === 'late') continue;
+    const phrase = leave.kind === 'now' ? t('leave.now') : t('leave.in', { n: leave.minutes });
+    return html`<span class="leave ${leave.kind}" title=${phrase}
+      ><ha-icon icon="mdi:walk" aria-hidden="true"></ha-icon>${
+        long
+          ? html`<span>${phrase}</span>`
+          : html`<span aria-hidden="true"
+                >${leave.kind === 'now' ? t('leave.chip_now') : t('leave.chip', { n: leave.minutes })}</span
+              >${srOnly(phrase)}`
+      }</span
+    >`;
+  }
+  return nothing;
+}

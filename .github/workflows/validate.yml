@@ -17,9 +17,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # Aucun script d'installation : aucune dépendance n'en a besoin (seul
+      # `fsevents`, propre à macOS, en déclare un), et un `postinstall` ajouté
+      # par une dépendance compromise ne tournerait pas.
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run typecheck
+      # Avec la couverture : sous les seuils de vite.config.ts, le job échoue.
       - run: npm test
       - run: npm run build
       - run: npm audit --audit-level=high

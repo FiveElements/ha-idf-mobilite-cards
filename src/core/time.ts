@@ -60,8 +60,14 @@ export function minutesUntil(iso: string | null, now: number): number | undefine
  */
 const STATUS_WITH_LABEL = new Set(['cancelled', 'departed', 'missed', 'notExpected']);
 
-/** Vrai si le passage peut encore se prendre : ni supprimé, ni parti, ni manqué, ni non desservi. */
-export const isRunning = (dep: Departure): boolean => !STATUS_WITH_LABEL.has(dep.status);
+/**
+ * Vrai si le passage peut encore se prendre : ni supprimé, ni parti, ni
+ * manqué, ni non desservi. La décision de l'intégration (`running`, contrat
+ * v1) prime : elle connaît aussi les passages sans montée. Sans elle, la
+ * règle des statuts sert de repli.
+ */
+export const isRunning = (dep: Departure): boolean =>
+  dep.running ?? !STATUS_WITH_LABEL.has(dep.status);
 
 /**
  * Le passage est parti : son horaire est dépassé de plus d'une minute.
@@ -102,6 +108,11 @@ export function timeLabel(dep: Departure, now: number, timeZone: string): TimeLa
   if (STATUS_WITH_LABEL.has(dep.status)) {
     return { kind: 'status', text: t(`status.${dep.status}`), theoretical: false, blink: false };
   }
+  // L'intégration dit qu'il ne se prend pas (sans montée, par exemple) sans
+  // que le statut le nomme : le passage ne peut pas s'afficher comme un départ.
+  if (dep.running === false) {
+    return { kind: 'status', text: t('status.notExpected'), theoretical: false, blink: false };
+  }
   if (dep.at_stop || dep.status === 'arrived') {
     return { kind: 'now', text: t('time.at_stop'), theoretical: false, blink: true };
   }
@@ -129,14 +140,46 @@ export function timeLabel(dep: Departure, now: number, timeZone: string): TimeLa
   };
 }
 
-/** Le retard à afficher en pastille, ou `undefined` s'il n'y en a pas à montrer. */
+/**
+ * Le retard à afficher en pastille, ou `undefined` s'il n'y en a pas à
+ * montrer : jamais à côté d'un passage qu'on ne peut plus prendre (« Non
+ * desservi +4 » n'a pas de sens), ni d'un véhicule à quai.
+ */
 export function delayOf(
   dep: Departure,
   timeZone: string
 ): { minutes: number; planned: string } | undefined {
-  if (dep.delay === null || dep.delay <= 0 || dep.status === 'cancelled' || !dep.aimed) {
+  if (
+    dep.delay === null ||
+    dep.delay <= 0 ||
+    !isRunning(dep) ||
+    dep.at_stop ||
+    dep.status === 'arrived' ||
+    !dep.aimed
+  ) {
     return undefined;
   }
   const planned = formatClock(dep.aimed, timeZone);
   return planned ? { minutes: dep.delay, planned } : undefined;
+}
+
+export interface LeaveLabel {
+  /** `in` : partir dans N min ; `now` : partir maintenant ; `late` : trop juste à pied. */
+  kind: 'in' | 'now' | 'late';
+  minutes: number;
+}
+
+/**
+ * Quand partir à pied pour ce passage (contrat v1, `leave_at`), ou
+ * `undefined` si l'intégration ne le publie pas, si l'heure est illisible ou
+ * si le passage ne roule pas. Calculé avec l'heure du rendu : la carte
+ * décompte seule entre deux mises à jour de l'intégration.
+ */
+export function leaveLabel(dep: Departure, now: number): LeaveLabel | undefined {
+  if (!isRunning(dep)) return undefined;
+  const m = minutesUntil(dep.leave_at, now);
+  if (m === undefined) return undefined;
+  if (m < -1) return { kind: 'late', minutes: m };
+  if (m <= 0) return { kind: 'now', minutes: 0 };
+  return { kind: 'in', minutes: m };
 }

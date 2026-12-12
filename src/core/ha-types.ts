@@ -54,4 +54,9 @@ export interface HaFormSchema {
   type?: 'grid' | 'expandable';
   selector?: Record<string, unknown>;
   schema?: HaFormSchema[];
+  /**
+   * La valeur appliquée quand l'option est absente. `ha-form` la passe comme
+   * `placeholder` : sans elle, un interrupteur activé par défaut paraît éteint.
+   */
+  default?: unknown;
 }

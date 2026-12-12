@@ -7,9 +7,20 @@
     "bad_config": "Configuration invalide : une carte attend un objet avec un « type ».",
     "bad_entities": "« entities » doit être une liste d'identifiants d'entité.",
     "planned_at": "Prévu à {time}",
-    "theoretical": "Horaire théorique",
+    "theoretical": "horaire théorique",
     "platform": "Voie",
-    "minutes_unit": "min"
+    "minutes_unit": "min",
+    "loading": "Chargement…",
+    "stale": "Données de {time} : mise à jour en échec",
+    "stale_no_time": "Mise à jour en échec : horaires non actualisés",
+    "stale_time": "horaire non actualisé",
+    "unknown_time": "horaire inconnu",
+    "delay": "{n} min de retard, prévu à {time}",
+    "polling_off": "Interrogation suspendue : horaires et messages ne sont plus actualisés",
+    "show_more": "Afficher les {n} autres messages",
+    "quay": "Quai",
+    "walk": "{n} min à pied",
+    "walk_distance": "{n} min à pied ({m} m)"
   },
   "time": {
     "at_stop": "À quai",
@@ -26,7 +37,9 @@
     "ok": "Trafic normal",
     "info": "Information",
     "warn": "Trafic perturbé",
-    "stop": "Trafic interrompu"
+    "stop": "Trafic interrompu",
+    "partial": "Interruption partielle",
+    "unknown": "État inconnu"
   },
   "mode": {
     "metro": "Métro",
@@ -44,7 +57,10 @@
     "info_one": "{n} information trafic",
     "info_other": "{n} informations trafic",
     "perturbation_one": "{n} perturbation en cours",
-    "perturbation_other": "{n} perturbations en cours"
+    "perturbation_other": "{n} perturbations en cours",
+    "banner_warn": "Perturbations sur",
+    "banner_stop": "Interruptions sur",
+    "banner_info": "Informations sur"
   },
   "traffic_card": {
     "name": "IDF Mobilités — État du trafic",
@@ -52,7 +68,8 @@
     "title": "État du trafic",
     "no_line": "Aucune ligne connue pour ces arrêts",
     "no_incident": "Aucun incident sur vos lignes",
-    "stop_unavailable": "{name} : données PRIM indisponibles, ses lignes ne sont pas affichées"
+    "stop_unavailable": "{name} : données PRIM indisponibles, ses lignes ne sont pas affichées",
+    "stop_polling": "{name} : interrogation suspendue, état du trafic non actualisé"
   },
   "next": {
     "name": "IDF Mobilités — Prochain passage",
@@ -82,6 +99,19 @@
     "line": "Ligne (ex. T3a, 14, 91)",
     "line_helper": "Indice de ligne, sans le préfixe « RER ». Vide : toutes les lignes.",
     "destination": "Destination contient",
-    "count": "Passages affichés"
+    "count": "Passages affichés",
+    "device_list": "L'éditeur visuel attend une liste d'appareils : écrivez « device_id » sous forme de liste (une ligne « - … » par arrêt).",
+    "show_leave": "Heure de départ à pied",
+    "show_leave_helper": "Affiché seulement si le temps de marche est configuré dans l'intégration."
+  },
+  "scope": {
+    "stop": "À cet arrêt",
+    "network": "Tout le réseau"
+  },
+  "leave": {
+    "in": "Partir dans {n} min",
+    "now": "Partez maintenant",
+    "chip": "{n} min",
+    "chip_now": "Partez"
   }
 }

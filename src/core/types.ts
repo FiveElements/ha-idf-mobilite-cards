@@ -1,5 +1,12 @@
 import type { HomeAssistant } from './ha-types';
 
+/**
+ * L'état du trafic d'une ligne ou d'un arrêt, du plus léger au plus grave.
+ * `unknown` : la récupération des messages de la ligne a échoué et aucun
+ * message n'est en cache ; la carte ne conclut pas « Trafic normal ».
+ */
+export type TrafficKey = 'ok' | 'info' | 'warn' | 'stop' | 'unknown';
+
 /** Les trois habillages proposés par les cartes. */
 export type Theme = 'dark' | 'light' | 'ha';
 export const THEMES: readonly Theme[] = ['dark', 'light', 'ha'];
@@ -18,6 +25,8 @@ export interface LineInfo {
   operator: string;
   color: string;
   text_color: string;
+  /** État du trafic publié par l'intégration (contrat v1) ; absent avant. */
+  traffic_status?: TrafficKey;
 }
 
 /** Un passage, tel que publié dans l'attribut `departures`. */
@@ -39,6 +48,14 @@ export interface Departure extends LineInfo {
   mission: string | null;
   train_number: string | null;
   stop_ref: string;
+  /**
+   * Contrat v1 : vrai si le passage peut encore se prendre, décidé par
+   * l'intégration. Absent d'une intégration plus ancienne : la carte retombe
+   * alors sur sa propre règle (`isRunning`).
+   */
+  running?: boolean;
+  /** Contrat v1 : heure de départ à pied conseillée (ISO), ou `null`. */
+  leave_at: string | null;
 }
 
 /** Un message trafic, tel que publié dans l'attribut `messages`. */
@@ -55,6 +72,19 @@ export interface TrafficMessage {
   /** Effet Navitia (`NO_SERVICE`…), ou `null`. */
   effect: string | null;
   source: string;
+  /**
+   * Contrat v1 : catégorie (`interrupted`, `partially_interrupted`,
+   * `stop_closed`, `disrupted`, `information`, `equipment`), ou `null`.
+   */
+  category: string | null;
+  /** Contrat v1 : portée (`line`, `network`, `stop`), ou `null`. */
+  scope: string | null;
+}
+
+/** Contrat v1 : la marche jusqu'à l'arrêt, si l'utilisateur l'a configurée. */
+export interface WalkInfo {
+  minutes: number | null;
+  distance_m: number | null;
 }
 
 /** Les attributs d'un capteur « Prochain départ », relus et assainis. */
@@ -66,6 +96,14 @@ export interface StopData {
   lines: LineInfo[];
   lastUpdate: string | null;
   errors: string[];
+  /** Contrat v1 : version du contrat d'attributs ; `null` avant la v1. */
+  contractVersion: number | null;
+  /** Contrat v1 : état du trafic de l'arrêt ; absent avant. */
+  trafficStatus?: TrafficKey;
+  /** Contrat v1 : faux si l'interrogation de l'arrêt est suspendue. Vrai par défaut. */
+  polling: boolean;
+  /** Contrat v1 : la marche jusqu'à l'arrêt, ou `null`. */
+  walk: WalkInfo | null;
 }
 
 /**
@@ -81,6 +119,11 @@ export interface StopView {
   ref: string;
   entityId: string | undefined;
   status: 'missing' | 'unavailable' | 'ok';
+  /**
+   * Inscrite au registre mais pas encore dans `hass.states` : l'intégration
+   * démarre. Les premières secondes, la carte dit « Chargement… ».
+   */
+  pending: boolean;
   name: string;
   data: StopData | undefined;
 }
@@ -106,6 +149,12 @@ export interface RenderCtx<C extends IdfCardConfig = IdfCardConfig> {
   /** Horodatage du rendu : toutes les durées d'un même rendu partent de lui. */
   now: number;
   timeZone: string;
+  /**
+   * Vrai pendant la première minute après le premier rendu : un capteur
+   * inscrit mais pas encore chargé (`StopView.pending`) y est « en
+   * chargement », pas « indisponible ».
+   */
+  loading: boolean;
   stops: StopView[];
   isOpen(key: string): boolean;
   toggle(key: string): void;

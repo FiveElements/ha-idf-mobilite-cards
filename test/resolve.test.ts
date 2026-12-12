@@ -157,3 +157,36 @@ describe('résolution des arrêts', () => {
     expect(firstStopDevice(undefined)).toBeUndefined();
   });
 });
+
+describe('identifiant explicite d’un autre capteur', () => {
+  it('un capteur de l’appareil qui n’est pas « Prochain départ » est introuvable', () => {
+    const h = makeHass([
+      {
+        entity_id: 'sensor.arret_demo_minutes',
+        device: 'dev_chatelet',
+        translation_key: 'minutes_until_next',
+        state: '7',
+      },
+    ]);
+    expect(resolveStops(h, { type: 'x', entity: 'sensor.arret_demo_minutes' })[0]?.status).toBe(
+      'missing'
+    );
+  });
+
+  it('hors registre, les attributs décident', () => {
+    const h = makeHass([
+      { entity_id: 'sensor.autre', unregistered: true, state: '7', attributes: {} },
+      {
+        entity_id: 'sensor.arret_demo_c',
+        unregistered: true,
+        attributes: stopAttributes(),
+      },
+      { entity_id: 'sensor.arret_demo_d', unregistered: true, state: 'unavailable' },
+    ]);
+    const stops = resolveStops(h, {
+      type: 'x',
+      entities: ['sensor.autre', 'sensor.arret_demo_c', 'sensor.arret_demo_d'],
+    });
+    expect(stops.map((s) => s.status)).toEqual(['missing', 'ok', 'unavailable']);
+  });
+});

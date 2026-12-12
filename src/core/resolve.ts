@@ -1,4 +1,4 @@
-import type { HomeAssistant } from './ha-types';
+import type { EntityRegistryDisplayEntry, HassEntity, HomeAssistant } from './ha-types';
 import { parseStop, str } from './parse';
 import type { IdfCardConfig, StopView } from './types';
 
@@ -38,18 +38,21 @@ export function stopEntityOfDevice(hass: HomeAssistant, deviceId: string): strin
 // chaque rendu de chaque carte parcourrait tout le registre, par appareil.
 const indexes = new WeakMap<HomeAssistant['entities'], Map<string, string>>();
 
+/** Une entrée du registre est-elle un capteur « Prochain départ » d'un appareil d'arrêt ? */
+const isStopEntry = (
+  e: EntityRegistryDisplayEntry
+): e is EntityRegistryDisplayEntry & { device_id: string } =>
+  Boolean(e.device_id) &&
+  e.platform === PLATFORM &&
+  e.translation_key === STOP_KEY &&
+  e.entity_id.startsWith('sensor.');
+
 function stopIndex(entities: HomeAssistant['entities']): Map<string, string> {
   let index = indexes.get(entities);
   if (!index) {
     index = new Map();
     for (const e of Object.values(entities)) {
-      if (
-        e.device_id &&
-        e.platform === PLATFORM &&
-        e.translation_key === STOP_KEY &&
-        e.entity_id.startsWith('sensor.') &&
-        !index.has(e.device_id)
-      ) {
+      if (isStopEntry(e) && !index.has(e.device_id)) {
         index.set(e.device_id, e.entity_id);
       }
     }
@@ -61,13 +64,29 @@ function stopIndex(entities: HomeAssistant['entities']): Map<string, string> {
 /** Le premier appareil d'arrêt du registre : sert à pré-remplir une carte neuve. */
 export function firstStopDevice(hass: HomeAssistant | undefined): string | undefined {
   if (!hass) return undefined;
-  return Object.values(hass.entities).find(
-    (e) => e.platform === PLATFORM && e.translation_key === STOP_KEY && e.device_id
-  )?.device_id;
+  return Object.values(hass.entities).find(isStopEntry)?.device_id;
 }
 
 const firstFilled = (...values: (string | null | undefined)[]): string | undefined =>
   values.find((v): v is string => typeof v === 'string' && v.trim() !== '');
+
+/**
+ * Un identifiant explicite désigne-t-il bien un capteur « Prochain départ » ?
+ * Le registre le dit s'il connaît l'entité ; sinon ses attributs
+ * (`idf_mobilite`, que publie l'intégration, ou `departures`). Sans ce
+ * contrôle, `entity: sensor.…_minutes_until_next` deviendrait en silence
+ * « Aucun départ prévu » au lieu de « Arrêt introuvable ».
+ */
+function isStopEntity(
+  entry: EntityRegistryDisplayEntry | undefined,
+  entity: HassEntity | undefined
+): boolean {
+  if (entry?.platform !== undefined || entry?.translation_key !== undefined) {
+    return entry.platform === PLATFORM && entry.translation_key === STOP_KEY;
+  }
+  if (!entity || ABSENT_STATES.has(entity.state)) return true;
+  return entity.attributes.idf_mobilite === true || 'departures' in entity.attributes;
+}
 
 const stripSuffix = (name: string): string =>
   name.replace(/\s*(?:[-–—:]\s*)?(?:Prochain départ|Next departure)$/i, '').trim();
@@ -82,20 +101,30 @@ const stripSuffix = (name: string): string =>
  * que sans appareil.
  */
 export function resolveStops(hass: HomeAssistant, config: IdfCardConfig): StopView[] {
-  const refs: { ref: string; entityId: string | undefined; deviceId: string | undefined }[] = [];
+  const refs: {
+    ref: string;
+    entityId: string | undefined;
+    deviceId: string | undefined;
+    explicit: boolean;
+  }[] = [];
   const devices = configuredDevices(config);
   for (const dev of devices) {
-    refs.push({ ref: dev, entityId: stopEntityOfDevice(hass, dev), deviceId: dev });
+    refs.push({
+      ref: dev,
+      entityId: stopEntityOfDevice(hass, dev),
+      deviceId: dev,
+      explicit: false,
+    });
   }
   if (devices.length === 0) {
     for (const id of configuredEntities(config)) {
-      refs.push({ ref: id, entityId: id, deviceId: hass.entities[id]?.device_id });
+      refs.push({ ref: id, entityId: id, deviceId: hass.entities[id]?.device_id, explicit: true });
     }
   }
 
   const seen = new Set<string>();
   const out: StopView[] = [];
-  for (const { ref, entityId, deviceId } of refs) {
+  for (const { ref, entityId, deviceId, explicit } of refs) {
     const key = entityId ?? `device:${ref}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -104,9 +133,13 @@ export function resolveStops(hass: HomeAssistant, config: IdfCardConfig): StopVi
     const known =
       entityId !== undefined &&
       (hass.entities[entityId] !== undefined || hass.states[entityId] !== undefined);
-    if (!entityId || !known) {
+    if (
+      !entityId ||
+      !known ||
+      (explicit && !isStopEntity(hass.entities[entityId], hass.states[entityId]))
+    ) {
       const name = firstFilled(device?.name_by_user, device?.name) ?? ref;
-      out.push({ ref, entityId, status: 'missing', name, data: undefined });
+      out.push({ ref, entityId, status: 'missing', pending: false, name, data: undefined });
       continue;
     }
     const entity = hass.states[entityId];
@@ -126,6 +159,7 @@ export function resolveStops(hass: HomeAssistant, config: IdfCardConfig): StopVi
       ref,
       entityId,
       status: usable ? 'ok' : 'unavailable',
+      pending: entity === undefined,
       name,
       data: usable ? data : undefined,
     });

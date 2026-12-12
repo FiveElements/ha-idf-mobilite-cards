@@ -12,7 +12,11 @@ export default defineConfig({
       formats: ['es'],
       fileName: () => 'idf-mobilite-cards.js',
     },
-    rolldownOptions: { external: [] },
+    // En mode librairie au format `es`, Vite ne retire ni les espaces ni les
+    // commentaires (`minify` ne touche alors que la syntaxe) : la sortie de
+    // rolldown est minifiée explicitement. Mesuré : 74 ko → 62 ko (les gabarits
+    // css et html de Lit gardent leurs espaces, que rien ne peut retirer sans risque).
+    rolldownOptions: { external: [], output: { minify: true } },
     target: 'es2021',
     minify: 'oxc',
     emptyOutDir: true,
@@ -22,5 +26,13 @@ export default defineConfig({
     globals: true,
     include: ['test/**/*.test.ts'],
     setupFiles: ['test/setup.ts'],
+    // `npm test` mesure la couverture et échoue sous ces seuils : un pan de
+    // rendu jamais exécuté (un mode de ligne, un état) ne passe plus en silence.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**'],
+      reporter: ['text', 'json-summary'],
+      thresholds: { lines: 98, branches: 93, functions: 98, statements: 97 },
+    },
   },
 });

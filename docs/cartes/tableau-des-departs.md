@@ -23,6 +23,7 @@ et destination, les minutes restantes en jaune.
 | `show_platform` | booléen | `true` | Voie ou quai, quand l'API la publie |
 | `show_clock` | booléen | `true` | Horloge dans l'en-tête |
 | `show_mission` | booléen | `true` | Code mission des trains (quatre lettres) |
+| `show_leave` | booléen | `true` | Temps de marche et pastille « partir dans » ; ne s'affiche que si l'intégration publie la marche jusqu'à l'arrêt |
 
 ## Exemple
 
@@ -43,22 +44,55 @@ times_per_row: 2
 | Affichage | Quand |
 | --- | --- |
 | `7 min` | Départ dans moins d'une heure, suivi temps réel |
-| *`7 min`* (italique, atténué) | Horaire théorique, sans suivi temps réel |
+| *`7 min`* (italique, atténué) | Horaire théorique, sans suivi temps réel, ou horaire d'un quai qui n'a pas répondu au dernier relevé |
 | `11:15` | Départ dans une heure ou plus |
-| **À quai** (clignote) | Le véhicule est à l'arrêt |
-| **À l'approche** (clignote) | Départ prévu entre une minute avant et une minute après maintenant ; en italique atténué s'il n'y a pas de suivi temps réel |
+| **À quai** (pulse) | Le véhicule est à l'arrêt |
+| **À l'approche** (pulse) | Départ prévu entre une minute avant et une minute après maintenant ; en italique atténué s'il n'y a pas de suivi temps réel |
 | *(rangée retirée)* | Départ dépassé de plus d'une minute : le passage est parti, la carte le retire sans attendre la mise à jour suivante de l'intégration |
 | `Supprimé`, `Parti`, `Non desservi` | Statut publié par l'API ; une rangée entièrement supprimée est barrée |
-| pastille orange `+3` | Retard en minutes ; l'horaire prévu s'affiche au survol |
+| pastille orange `+3` | Retard en minutes, après l'horaire ; l'horaire prévu s'affiche au survol. Jamais à côté de « À quai » ni d'un passage qu'on ne peut plus prendre |
+| `—` | Horaire inconnu |
 
-Le clignotement s'arrête si le système demande de réduire les animations
-(`prefers-reduced-motion`). Le compte à rebours est recalculé dans le
-navigateur, sans requête, toutes les 15 secondes à partir de chaque
-changement de minute : l'horloge d'en-tête change à la minute pile.
+En mode groupé, une rangée montre au moins un passage qui roule s'il y en a
+un : un jour de grève, « Supprimé Supprimé » ne cache pas le train suivant.
+
+« À quai » et « À l'approche » pulsent quatre fois (moins de cinq secondes),
+sans jamais disparaître, puis restent fixes ; rien ne bouge si le système
+demande de réduire les animations (`prefers-reduced-motion`). Le compte à
+rebours est recalculé dans le navigateur, sans requête, à chaque quart de
+minute de l'heure murale : l'horloge d'en-tête change à la minute pile, même
+après une mise en veille de la tablette.
+
+La voie est libellée « Voie » (train, RER) ou « Quai » (autres modes). Une
+colonne de la largeur d'un téléphone (moins de 420 px) passe la destination
+sur deux lignes, garde un seul horaire par rangée et retire ce libellé.
+
+## Partir à pied
+
+Quand l'intégration connaît le temps de marche jusqu'à l'arrêt (contrat
+v1), l'en-tête de l'arrêt l'indique (« 7 min à pied ») et chaque rangée porte
+une pastille piéton « 4 min » : le temps avant de partir pour le premier
+passage encore attrapable. Un passage trop juste à pied voit son horaire
+atténué. `show_leave: false` masque le tout.
+
+## Données non actualisées
+
+Si un quai de l'arrêt n'a pas répondu au dernier relevé, l'intégration garde
+ses passages encore à venir : la carte l'écrit sous l'en-tête (« Données de
+09:52 : mise à jour en échec ») et passe ces horaires en italique atténué.
+Elle fait de même quand le dernier relevé date de plus de 20 minutes. Si
+l'intégration a suspendu l'interrogation de l'arrêt, un bandeau
+« Interrogation suspendue » remplace « Aucun départ prévu ».
 
 ## Le bandeau des messages
 
-Sous chaque arrêt, un bandeau résume les messages trafic de ses lignes :
-« 2 perturbations en cours » (orange, rouge si une ligne est interrompue) ou
-« 1 information trafic » (bleu). Un clic le déplie ; l'état déplié reste
-propre à l'écran et n'est jamais écrit dans la configuration.
+Sous chaque arrêt, un bandeau nomme les lignes touchées par un message
+trafic : « Perturbations sur » suivi de leurs indices (orange), « Interruptions
+sur » (rouge) ou « Informations sur » (bleu). Si aucune ligne n'est
+reconnue, il compte les messages (« 2 perturbations en cours »). Un clic le
+déplie : cinq messages au plus, puis « Afficher les N autres messages ». Un
+liseré coloré distingue les perturbations des informations. L'état déplié
+reste propre à l'écran et n'est jamais écrit dans la configuration.
+
+Dans une vue en sections, la carte occupe au moins six colonnes : en deçà, la
+destination n'a plus de place.

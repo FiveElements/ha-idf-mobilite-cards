@@ -1,8 +1,10 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
 import { t } from '../localize';
 import { baseStyles } from '../core/ui/styles';
 import { IdfBaseCard } from '../core/base-card';
 import {
+  assertDeviceList,
   boolField,
   configForm,
   deviceField,
@@ -12,8 +14,9 @@ import {
   type ConfigForm,
 } from '../core/editor';
 import type { HomeAssistant } from '../core/ha-types';
+import { parseLine } from '../core/parse';
 import { firstStopDevice } from '../core/resolve';
-import { compareLines, messagesForLine, trafficStatus } from '../core/traffic';
+import { compareLines, lineStatus, messagesForLine } from '../core/traffic';
 import type { Departure, IdfCardConfig, LineInfo, RenderCtx, TrafficMessage } from '../core/types';
 import { messageList, notice, picto } from '../core/ui/parts';
 
@@ -23,26 +26,29 @@ export interface TrafficConfig extends IdfCardConfig {
   hide_normal?: boolean;
 }
 
-const lineOf = (d: Departure): LineInfo => ({
-  line_id: d.line_id,
-  line_name: d.line_name,
-  line_label: d.line_label,
-  mode: d.mode,
-  network: d.network,
-  operator: d.operator,
-  color: d.color,
-  text_color: d.text_color,
-});
+/** Les options par défaut : une seule source pour la carte et pour son éditeur. */
+export const TRAFFIC_DEFAULTS = { hide_normal: false } as const satisfies Partial<TrafficConfig>;
+
+// Une ligne reconstruite depuis un départ passe par la même relecture que
+// l'attribut `lines` : un champ ajouté à `LineInfo` ne peut pas être oublié ici.
+const lineOf = (d: Departure): LineInfo => parseLine({ ...d });
 
 /**
  * L'ensemble des lignes desservies par les arrêts exploitables, sans doublon,
- * et tous leurs messages. Un arrêt sans attribut `lines` (version ancienne
- * de l'intégration, entité restaurée) retrouve ses lignes dans ses départs,
- * qui les répètent.
+ * et tous leurs messages, départs et erreurs. Un arrêt sans attribut `lines`
+ * (version ancienne de l'intégration, entité restaurée) retrouve ses lignes
+ * dans ses départs, qui les répètent.
  */
-export function collectLines(ctx: RenderCtx): { lines: LineInfo[]; messages: TrafficMessage[] } {
+export function collectLines(ctx: RenderCtx): {
+  lines: LineInfo[];
+  messages: TrafficMessage[];
+  departures: Departure[];
+  errors: string[];
+} {
   const lines = new Map<string, LineInfo>();
   const messages = new Map<string, TrafficMessage>();
+  const departures: Departure[] = [];
+  const errors: string[] = [];
   for (const stop of ctx.stops) {
     const data = stop.data;
     if (!data) continue;
@@ -50,12 +56,14 @@ export function collectLines(ctx: RenderCtx): { lines: LineInfo[]; messages: Tra
     for (const line of own) {
       if (line.line_id && !lines.has(line.line_id)) lines.set(line.line_id, line);
     }
-    for (const m of stop.data?.messages ?? []) messages.set(m.id || `${m.title}|${m.text}`, m);
+    for (const m of data.messages) messages.set(m.id || `${m.title}|${m.text}`, m);
+    departures.push(...data.departures);
+    errors.push(...data.errors);
   }
   const sorted = [...lines.values()];
   // oxlint-disable-next-line unicorn/no-array-sort -- le tableau trié est une copie fraîche, et toSorted est hors de lib ES2022 (voir AGENTS.md) : rien ne le polyfille dans un navigateur ancien.
   sorted.sort(compareLines);
-  return { lines: sorted, messages: [...messages.values()] };
+  return { lines: sorted, messages: [...messages.values()], departures, errors };
 }
 
 /** État du trafic des lignes de vos arrêts. */
@@ -66,7 +74,12 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
       .tl {
         border-top: 1px solid var(--idf-line);
       }
-      .tl button.toggle {
+      .tl .toggle,
+      .tl .static {
+        display: flex;
+        align-items: center;
+        box-sizing: border-box;
+        width: 100%;
         gap: 12px;
         padding: 8px 16px;
       }
@@ -82,7 +95,8 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
       .st.ok ha-icon {
         color: var(--idf-ok);
       }
-      .st.info ha-icon {
+      .st.info ha-icon,
+      .st.unknown ha-icon {
         color: var(--idf-info);
       }
       .st.warn ha-icon {
@@ -97,12 +111,18 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
     `,
   ];
 
+  // Le nombre de lignes du dernier rendu, pour `getCardSize`.
+  private lineCount = 0;
+
   static getConfigForm(): ConfigForm {
-    return configForm([
-      deviceField(true),
-      textField('title'),
-      grid([themeField, boolField('hide_normal')]),
-    ]);
+    return configForm(
+      [
+        deviceField(true),
+        textField('title'),
+        grid([themeField, boolField('hide_normal', TRAFFIC_DEFAULTS.hide_normal)]),
+      ],
+      assertDeviceList
+    );
   }
 
   static getStubConfig(hass?: HomeAssistant): Partial<TrafficConfig> {
@@ -111,59 +131,83 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
   }
 
   protected defaults(): Partial<TrafficConfig> {
-    return { hide_normal: false };
+    return { ...TRAFFIC_DEFAULTS };
   }
 
   protected override defaultTitle(): string {
     return t('traffic_card.title');
   }
 
+  /** En unités de 50 px : l'en-tête, puis environ 40 px par ligne affichée. */
+  override getCardSize(): number {
+    return this.lineCount ? 1 + Math.ceil(this.lineCount * 0.8) : 3;
+  }
+
   protected renderBody(ctx: RenderCtx<TrafficConfig>): TemplateResult {
     // Un arrêt introuvable ou indisponible est signalé, jamais passé sous
     // silence : ses lignes et ses messages manquent, et la carte ne doit pas
-    // conclure « Trafic normal » ni « Aucun incident » à sa place.
-    const problems = ctx.stops
-      .filter((s) => !s.data)
-      .map((s) =>
-        s.status === 'missing'
-          ? notice(t('common.stop_missing', { ref: s.ref }), 'problem')
-          : notice(t('traffic_card.stop_unavailable', { name: s.name }), 'problem')
-      );
-    const { lines, messages } = collectLines(ctx);
+    // conclure « Trafic normal » ni « Aucun incident » à sa place. Un arrêt
+    // dont l'interrogation est suspendue l'est aussi : ses messages vieillissent.
+    const problems = ctx.stops.flatMap((s) => {
+      if (s.status === 'missing')
+        return [notice(t('common.stop_missing', { ref: s.ref }), 'problem')];
+      if (!s.data) {
+        return [
+          ctx.loading && s.pending
+            ? notice(`${s.name} : ${t('common.loading')}`)
+            : notice(t('traffic_card.stop_unavailable', { name: s.name }), 'problem'),
+        ];
+      }
+      return s.data.polling
+        ? []
+        : [notice(t('traffic_card.stop_polling', { name: s.name }), 'state')];
+    });
+    const { lines, messages, departures, errors } = collectLines(ctx);
     if (lines.length === 0) {
+      this.lineCount = 0;
       return problems.length ? html`${problems}` : notice(t('traffic_card.no_line'));
     }
-    let rows = lines.map((line) => ({ line, msgs: messagesForLine(messages, line.line_id) }));
-    if (ctx.config.hide_normal === true) rows = rows.filter((r) => r.msgs.length > 0);
+    let rows = lines.map((line) => ({
+      line,
+      msgs: messagesForLine(messages, line.line_id),
+      status: lineStatus(line, messages, departures, errors),
+    }));
+    // « Normal » au sens strict : un état inconnu n'est pas masqué.
+    if (ctx.config.hide_normal === true) rows = rows.filter((r) => r.status.key !== 'ok');
+    this.lineCount = rows.length;
     if (rows.length === 0) {
       return problems.length ? html`${problems}` : notice(t('traffic_card.no_incident'));
     }
-    return html`${problems}${rows.map(({ line, msgs }) => {
-      const status = trafficStatus(msgs);
-      const key = `line:${line.line_id}`;
-      const open = msgs.length > 0 && ctx.isOpen(key);
-      return html`<div class="tl">
-        <button
-          class="toggle"
-          ?disabled=${msgs.length === 0}
-          aria-expanded=${msgs.length ? (open ? 'true' : 'false') : nothing}
-          @click=${() => ctx.toggle(key)}
-        >
-          ${picto(line)}
+    // `repeat` avec la ligne pour clé : quand une ligne sort de la liste
+    // (`hide_normal`), le bouton qui a le focus reste celui de SA ligne.
+    return html`${problems}${repeat(
+      rows,
+      (r) => r.line.line_id,
+      ({ line, msgs, status }) => {
+        const key = `line:${line.line_id}`;
+        const content = html`${picto(line)}
           <span class="st ${status.key}"
-            ><ha-icon icon=${status.icon}></ha-icon>${status.label}</span
+            ><ha-icon icon=${status.icon} aria-hidden="true"></ha-icon>${status.label}</span
+          >`;
+        // Sans message, rien à déplier : un simple bloc, pas un bouton
+        // désactivé, qu'un lecteur d'écran annoncerait comme une commande cassée.
+        if (msgs.length === 0) {
+          return html`<div class="tl"><div class="static">${content}</div></div>`;
+        }
+        const open = ctx.isOpen(key);
+        const more = `${key}:all`;
+        return html`<div class="tl">
+          <button
+            class="toggle"
+            aria-expanded=${open ? 'true' : 'false'}
+            @click=${() => ctx.toggle(key)}
           >
-          ${
-            msgs.length
-              ? html`<ha-icon
-                  class="chev"
-                  icon=${open ? 'mdi:chevron-up' : 'mdi:chevron-down'}
-                ></ha-icon>`
-              : nothing
-          }
-        </button>
-        ${open ? messageList(msgs) : nothing}
-      </div>`;
-    })}`;
+            ${content}
+            <ha-icon class="chev" icon=${open ? 'mdi:chevron-up' : 'mdi:chevron-down'}></ha-icon>
+          </button>
+          ${open ? messageList(msgs, { open: ctx.isOpen(more), toggle: () => ctx.toggle(more) }) : nothing}
+        </div>`;
+      }
+    )}`;
   }
 }

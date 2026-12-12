@@ -84,17 +84,21 @@ francilien qui installe ces cartes chez lui.
 ```bash
 npm run lint        # oxlint src test  (typeAware activé)
 npm run typecheck   # tsc --noEmit
-npm test            # vitest run
+npm test            # vitest run --coverage (seuils dans vite.config.ts)
 npm run build       # vite build → dist/idf-mobilite-cards.js
 npm run format      # prettier --write src test
 ```
 
 Les quatre premières sont les portes : elles doivent toutes passer avant un
-commit. La CI ajoute `npm audit --audit-level=high`.
+commit. `npm test` échoue sous les seuils de couverture de `vite.config.ts`
+(lignes 98 %, branches 93 %, fonctions 98 %). La CI ajoute
+`npm audit --audit-level=high`, et installe toujours avec
+`npm ci --ignore-scripts` : aucune dépendance n'a besoin d'un script
+d'installation.
 
 Un seul fichier de test : `npx vitest run test/cards/board.test.ts`
 Un seul cas : `npx vitest run test/cards/board.test.ts -t "bandeau"`
-Couverture : `npx vitest run --coverage --coverage.include='src/**'`
+Sans couverture : `npx vitest run`
 
 Node 22 ou plus (`.nvmrc`). `dist/` est ignoré par git et reconstruit par la CI.
 
@@ -138,6 +142,40 @@ tous les attributs (`departures`, `messages`, `lines`, `stop_name`,
 `commune`…). La forme exacte est celle de `test/fixtures/data.ts`, relevée
 dans `sensor.py` et `parser.py` de l'intégration.
 
+### Le contrat d'attributs
+
+L'intégration versionne ses attributs (`contract_version`, 1 aujourd'hui) et
+n'y fait que des **ajouts**. Les clés du contrat v1 sont lues **en option** :
+absentes (intégration v0.1), la carte retombe sur sa propre logique.
+
+| clé v1 | lue par | repli sans elle |
+|---|---|---|
+| `departures[].running` | `isRunning` (`time.ts`) | les statuts `cancelled`, `departed`, `missed`, `notExpected` |
+| `departures[].leave_at` | `leaveLabel` (`time.ts`), `leaveChip` (`parts.ts`) | rien d'affiché |
+| `walk` (`minutes`, `distance_m`) | en-tête d'arrêt du tableau | rien d'affiché |
+| `traffic_status` (arrêt) et `lines[].traffic_status` | `stopStatus`, `lineStatus` (`traffic.ts`) | déduit des messages |
+| `messages[].category`, `scope` | `trafficStatus`, `messageList` | effet `NO_SERVICE` et sévérité |
+| `polling` | `stateNotices` (socle) | interrogation supposée active |
+
+`traffic_status` accepte nos clés (`ok`, `info`, `warn`, `stop`) et celles
+du capteur « État du trafic » de l'intégration (`normal`, `disrupted`…),
+ramenées aux nôtres ; toute autre valeur est ignorée. Une clé v1 absente reste
+**absente** après `parse.ts` (pas `undefined`) : un objet v0.1 garde sa forme.
+`test/contract.test.ts` monte les trois cartes sur une forme v0.1 et une
+forme v1 (`test/fixtures/contract.ts`, « Gare Démo », lignes C09001 à
+C09003) et vérifie que la v1 garde toutes les clés de la v0.1. Un
+`contract_version` supérieur à 1 rend quand même, avec un avertissement
+unique en console.
+
+### Les erreurs et les données périmées
+
+`errors` porte `<quai>: <erreur>` (un identifiant de quai contient des
+deux-points) et `<ligne>: <erreur>` (jamais de deux-points). Un quai en
+échec, ou un `last_update` de plus de 20 min (`STALE_AFTER_MS`), donne un
+bandeau « Données de HH:MM : mise à jour en échec » et des horaires en style
+théorique ; une ligne en échec sans message en cache est « État inconnu »,
+jamais « Trafic normal ». **Le texte brut d'une erreur n'est jamais affiché.**
+
 `src/core/resolve.ts` traduit la configuration en arrêts :
 
 - `device_id` (une chaîne, ou une liste pour le tableau et le trafic) :
@@ -156,6 +194,13 @@ l'objet quand le registre change. Ne la recalculez pas à chaque rendu.
 La tuile ne suit qu'un arrêt : son `setConfig` ramène un `device_id` en liste
 au premier, et son `getConfigForm` porte un `assertConfig` qui lève sur une
 liste, pour que l'éditeur passe en YAML au lieu d'afficher un sélecteur vide.
+Le tableau et la carte trafic font l'inverse (`assertDeviceList`) : leur
+sélecteur multiple lève une `TypeError` sur une chaîne.
+
+Un identifiant explicite (`entity`, `entities`) doit désigner un capteur
+« Prochain départ » : le registre le dit (`translation_key`), sinon ses
+attributs (`idf_mobilite` ou `departures`). Un autre capteur de l'appareil
+est « introuvable », pas « Aucun départ prévu ».
 
 **La résolution ne consulte jamais `hass.states`** : une entité inscrite au
 registre mais pas encore chargée doit tomber en « indisponible », pas en
@@ -165,8 +210,8 @@ registre mais pas encore chargée doit tomber en « indisponible », pas en
 
 | état | sens | affichage |
 |---|---|---|
-| `missing` | aucun capteur pour cet appareil, ou identifiant explicite inconnu | « Arrêt introuvable » |
-| `unavailable` | le capteur existe sans état exploitable | « Données PRIM indisponibles » |
+| `missing` | aucun capteur pour cet appareil, ou identifiant explicite inconnu ou d'un autre capteur | « Arrêt introuvable » |
+| `unavailable` | le capteur existe sans état exploitable | « Données PRIM indisponibles » ; « Chargement… » la première minute (`LOADING_MS`) si le capteur n'est pas encore dans `hass.states` (`pending`) |
 | `ok` | les attributs sont là, éventuellement vides | la carte décide (« Aucun départ prévu ») |
 
 Le capteur vaut `unknown` quand aucun départ n'est prévu : ce n'est **pas**
@@ -183,6 +228,18 @@ la minuterie a changé) et le **`try`/`catch` autour du
 rendu** : Lit laisse la racine d'ombre vide quand `render` lève, et une carte
 disparaîtrait sans un mot. Ne le retirez pas.
 
+Le socle pose aussi `lang="fr"` sur `ha-card` (le catalogue n'existe qu'en
+français), ne rend un `<h2>` que s'il y a un titre, rend une carte vide de la
+hauteur de `getCardSize()` tant que `hass` manque, et tient une zone
+`aria-live` qui lit l'état du trafic de chaque arrêt quand il change (jamais
+les horaires). `stateNotices` fabrique les bandeaux « Interrogation
+suspendue » et « mise à jour en échec », communs aux cartes.
+
+Les options par défaut d'une carte vivent dans une constante
+(`BOARD_DEFAULTS`, `NEXT_DEFAULTS`, `TRAFFIC_DEFAULTS`) lue par `defaults()`
+**et** par `getConfigForm` : chaque champ porte `default`, que `ha-form`
+affiche ; sans lui, un interrupteur activé par défaut paraît éteint.
+
 Une carte (`src/cards/<nom>.ts`) ne fournit que `defaults()`, éventuellement
 `defaultTitle()`, `renderBody(ctx)` et ses statiques (`getConfigForm`,
 `getStubConfig`). Ajouter une carte : un fichier dans `src/cards/`, un dans
@@ -191,26 +248,38 @@ Une carte (`src/cards/<nom>.ts`) ne fournit que `defaults()`, éventuellement
 
 ### Le temps
 
-Le compte à rebours dépend de `Date.now()` : le socle pose une minuterie
-**calée sur le changement de minute** (un `setTimeout` jusqu'à la minute
-suivante, puis un intervalle de **15 s**, `TICK_MS`) et repeint au retour
-d'un onglet masqué. **Pas de
-`setInterval` dans une carte** (une garde le vérifie).
+Le compte à rebours dépend de `Date.now()` : le socle pose un `setTimeout`
+vers le **prochain quart de minute de l'heure murale** (`msToNextTick`,
+`TICK_MS` = 15 s), **recalculé à chaque tour** : un intervalle fixe se
+décalait après une mise en veille. Il repeint aussi au retour d'un onglet
+masqué. **Pas de minuterie dans une carte** (une garde le vérifie).
 
 `hass.locale.time_zone` vaut `'local'` ou `'server'`, jamais un identifiant
 IANA : `resolveTimeZone` (`src/core/time.ts`) le traduit et vérifie le
 résultat avant de le donner à `Intl`.
 
 Règles d'affichage (`timeLabel`) : un statut (`cancelled`, `departed`,
-`missed`, `notExpected`) remplace l'horaire ; « À quai » si `at_stop` ou
-`arrived` ; « À l'approche » pour -1 ≤ m ≤ 0 ; minutes sous 60 min, heure
-au-delà ; italique atténué si `realtime` est faux, « À l'approche » compris.
+`missed`, `notExpected`) remplace l'horaire, comme `running: false` (« Non
+desservi ») ; « À quai » si `at_stop` ou `arrived` ; « À l'approche » pour
+-1 ≤ m ≤ 0 ; minutes sous 60 min, heure au-delà ; italique atténué si
+`realtime` est faux, « À l'approche » compris. La pastille de retard ne
+s'affiche qu'à côté de minutes ou d'une heure, jamais d'un passage qui ne
+roule pas. Ce que l'apparence seule dit (théorique, retard, voie, horaire
+inconnu) est doublé d'un texte `.sr-only`.
 
 Un passage dépassé de plus d'une minute (m < -1, `isGone`) est **retiré** du
 tableau et de la tuile (`upcoming`) : l'intégration ne les purge qu'à son
 rafraîchissement. La tuile saute aussi les passages qui ne roulent pas
-(`isRunning` : supprimé, parti, manqué, non desservi), comme le capteur saute
-les supprimés.
+(`isRunning` : `running` publié, sinon supprimé, parti, manqué, non
+desservi), comme le capteur saute les supprimés. Le tableau groupé regroupe
+par `line_id`, sinon `line_ref` (deux lignes inconnues ne fusionnent pas), et
+garde au moins un passage qui roule par rangée.
+
+L'état d'une ligne (`lineStatus`) : `traffic_status` publié, sinon déduit des
+messages. Interrompu : catégorie `interrupted`, ou `NO_SERVICE` **sur une
+perturbation** (l'intégration rétrograde en information les pannes
+d'ascenseur en gardant `NO_SERVICE`). Interrompu alors qu'un passage temps
+réel de la ligne roule encore : « Interruption partielle ».
 
 La carte trafic signale un arrêt `missing` ou `unavailable` en tête et ne
 conclut jamais « Trafic normal » ni « Aucun incident » à sa place. Sans
@@ -218,9 +287,20 @@ attribut `lines`, elle reconstruit les lignes depuis `departures`.
 
 ### Le style IDFM
 
-`src/core/ui/parts.ts` fabrique les pictogrammes : mode en carré bleu nuit
-`#141b4d` (rond pour le métro) ; indice rond (métro), carré arrondi
-(RER, train), blanc à barres colorées (tram), rectangle (bus). Les couleurs de
+`src/core/ui/parts.ts` fabrique les pictogrammes : mode en carré (rond pour
+le métro), bleu nuit `#141b4d` en thème `light`, blanc en thème `dark` ;
+indice rond (métro), carré arrondi (RER, train), blanc à barres colorées
+(tram), rectangle (bus). `modeOf` est la seule table mode → classe, libellé
+lu et pictogramme. L'indice perd son préfixe de réseau (`NETWORK_PREFIX` :
+RER, Transilien, TER, Train) ; sans `text_color` valide, il s'écrit en noir
+ou blanc selon la luminance du fond (`lineTextColor`).
+
+Contrastes : le thème `light` assombrit `--idf-warn` et `--idf-ok`, le thème
+`ha` écrit temps et focus en `--primary-text-color` (le bleu primaire ne
+fait pas 3:1 sur blanc). « À quai » pulse en **opacité** (jamais
+`visibility`, qui sortait le texte de l'arbre d'accessibilité), quatre fois.
+`ha-card` est un conteneur (`container-type: inline-size`) : sous 420 px, le
+tableau passe la destination sur deux lignes et garde un horaire par rangée. Les couleurs de
 la signalétique sont écrites en dur dans `src/core/ui/styles.ts` — c'est
 l'objet des thèmes `dark` et `light` ; le thème `ha` ne lit que les
 variables CSS de Home Assistant.
@@ -259,11 +339,19 @@ carte ne lit jamais `entity.attributes` directement.
 - **Publier** : `git tag vX.Y.Z && git push origin vX.Y.Z` sur un commit de
   `main`. `release.yml` refuse un tag hors de ce format, hors de `main`, ou
   dont les vérifications exigées (`build`, `hacs`,
-  `Analyse (javascript-typescript)`, `Analyse (actions)`) ne sont pas
-  vertes ; le checkout ne garde pas le jeton (`persist-credentials: false`).
+  `Analyse (javascript-typescript)`, `Analyse (actions)`, runs de GitHub
+  Actions seulement) ne sont pas vertes ; le checkout ne garde pas le jeton
+  (`persist-credentials: false`). Le bundle reçoit une attestation de
+  provenance, et les notes suivent les catégories de `.github/release.yml`.
+- **Documentation** : `docs.yml` construit le site (`mkdocs build --strict`)
+  sur chaque demande de fusion et ne le déploie que depuis `main`. Son job
+  s'appelle `docs` : `build` est réservé à `validate.yml`, qu'exige la règle.
+- **Bundle minifié** : `rolldownOptions.output.minify` dans `vite.config.ts` ;
+  en mode librairie, Vite seul ne retire pas les espaces.
 - **Dependabot** : la fusion automatique n'est armée que si l'auteur de la
   demande **et** l'acteur de l'évènement sont Dependabot, et jamais pour une
-  montée majeure.
+  montée majeure. Une version n'est proposée que 5 jours après sa sortie
+  (`cooldown`).
 - Zéro dépendance d'exécution hors `lit`, empaquetée dans le bundle. `lit`
   reste en `dependencies` pour que `npm audit --omit=dev` la scanne.
 
@@ -274,6 +362,12 @@ carte ne lit jamais `entity.attributes` directement.
 `test/fixtures/data.ts` fabrique départs, messages et lignes dans la forme
 publiée par l'intégration ; `test/fixtures/mount.ts` monte une carte à l'heure
 fixe `NOW` (seule `Date` est simulée, sauf demande contraire).
+`test/fixtures/contract.ts` porte les formes v0.1 et v1 du contrat. Les
+nouvelles données de test sont synthétiques (« Gare Démo », quai `900001`,
+lignes `C09001`…).
+
+Une assertion sur un compte à rebours compare le texte exact (`'3min'`),
+jamais un chiffre isolé (`toContain('3')` passe avec « 13 »).
 
 Un test qui n'assère qu'une **absence** passe aussi quand le rendu est cassé :
 appariez-le toujours à une assertion positive.
