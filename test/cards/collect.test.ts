@@ -522,3 +522,64 @@ describe('carte collecte : éditeur', () => {
     expect(IdfMobiliteCollectCard.getStubConfig()).toEqual({ device_id: [], theme: 'light' });
   });
 });
+
+describe('collecte : à la demande, sans arrêt, durées longues', () => {
+  const asleep = {
+    interest: 'suspended',
+    interest_reason: 'none',
+    poll_interval: null,
+    polling: false,
+    next_poll: null,
+    sync_mode: 'on',
+    sync_until: null,
+  };
+  it('un arrêt simplement en sommeil n’est pas « à la demande »', async () => {
+    const el = await mount(hass(collect(asleep)));
+    expect($(el, '.cs-note.sync')?.textContent).toBe('Synchronisation : permanente');
+  });
+
+  it('system_polling publié décide : faux, « à la demande » ; vrai, non', async () => {
+    const off = await mount(hass(collect({ ...asleep, system_polling: false })));
+    expect($(off, '.cs-note.sync')?.textContent).toBe(
+      'Synchronisation : à la demande (relevés déclenchés par automatisation)'
+    );
+    const on = await mount(
+      hass(
+        collect({ ...asleep, interest: 'manual', interest_reason: 'manual', system_polling: true })
+      )
+    );
+    expect($(on, '.cs-note.sync')?.textContent).toBe('Synchronisation : permanente');
+  });
+
+  it('sans arrêt mais avec api_device_id : le quota, pas « aucun arrêt »', async () => {
+    const el = await mountCard(
+      'idf-mobilite-collect-card',
+      { api_device_id: 'dev_api' },
+      makeHass([quota('18000'), ...counters])
+    );
+    expect($(el, '.quota .sec')?.textContent).toBe('Quota PRIM du jour');
+    expect($(el, '.q-val [aria-hidden]')?.textContent).toBe(`18${N}000 / 20${N}000`);
+    expect($(el, '.cs')).toBeNull();
+    expect(text(el)).not.toContain('Choisissez un arrêt');
+  });
+
+  it('bloqué jusqu’à un autre jour : le jour est écrit', async () => {
+    const el = await mount(
+      hass(collect(), [quota('0', { blocked_until: '2026-12-13T07:30:00+00:00' })])
+    );
+    expect($(el, '.q-sub .blocked')?.textContent).toBe("bloqué jusqu'au 13/12 à 08:30");
+  });
+
+  it('ageLabel : au-delà de 24 h, en jours', () => {
+    const info: CollectInfo = {
+      interest: 'hot',
+      reason: null,
+      pollInterval: null,
+      dataAge: null,
+      nextPoll: null,
+    };
+    expect(ageLabel(info, '2026-12-11T10:00:00+00:00', NOW)).toBe('il y a 23 h');
+    expect(ageLabel(info, '2026-12-11T09:00:00+00:00', NOW)).toBe('il y a 1 j');
+    expect(ageLabel(info, '2026-12-09T08:00:00+00:00', NOW)).toBe('il y a 3 j');
+  });
+});

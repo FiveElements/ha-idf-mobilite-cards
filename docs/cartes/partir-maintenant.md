@@ -46,8 +46,9 @@ count: 2
   ni non desservi), dont l'heure de départ conseillée n'est pas passée.
   « Partez maintenant » s'affiche pendant toute la minute de l'heure
   conseillée, puis la carte passe au passage suivant. Le décompte se fait
-  dans le navigateur, sans requête, en minutes arrondies vers le bas :
-  mieux vaut partir un peu tôt.
+  dans le navigateur, sans requête, en minutes arrondies vers le haut, comme
+  l'intégration : 30 s avant l'heure conseillée, la carte dit « Partir dans
+  1 min », et « Partez maintenant » une fois l'heure atteinte.
 - **L'alerte** : quand il reste au plus le délai d'« Avertissement » réglé
   dans l'intégration (`walk.warn_before`, 5 min s'il n'est pas publié), le
   compte à rebours passe en orange avec une bordure, et un lecteur d'écran

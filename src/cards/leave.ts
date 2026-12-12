@@ -2,7 +2,7 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../localize';
 import { baseStyles } from '../core/ui/styles';
 import { IdfBaseCard, type GridOptions } from '../core/base-card';
-import { clampInt, paused, staleDeparture, upcoming } from '../core/departures';
+import { clampInt, paused, staleDeparture, trafficUnverified, upcoming } from '../core/departures';
 import {
   configForm,
   deviceField,
@@ -252,13 +252,21 @@ export class IdfMobiliteLeaveCard extends IdfBaseCard<LeaveConfig> {
         ${head}${notices}${walkNote}${paused(data, ctx.now) ? nothing : notice(t('leave_card.none'))}
       </div>`;
     }
-    // Décompté dans le navigateur, minutes arrondies vers le bas comme la
-    // tuile : partir un peu tôt plutôt que trop tard.
+    // Décompté dans le navigateur, minutes arrondies vers le haut comme
+    // l'intégration (walk.py) et la tuile : « Partez maintenant » une fois
+    // l'heure conseillée atteinte, l'alerte dès ceil(minutes) <= warn_before.
     const leave = leaveLabel(target, ctx.now);
     const n = leave?.kind === 'in' ? leave.minutes : 0;
     const urgent = n <= (data.walk?.warn_before ?? WARN_BEFORE);
     const line = data.lines.find((l) => l.line_id !== '' && l.line_id === target.line_id) ?? target;
-    const status = lineStatus(line, data.messages, data.departures, data.errors, ctx.now);
+    const status = lineStatus(
+      line,
+      data.messages,
+      data.departures,
+      data.errors,
+      ctx.now,
+      trafficUnverified(data, ctx.now)
+    );
     const stale = staleDeparture(data, ctx.now);
     const following = deps.slice(1, 1 + clampInt(ctx.config.count, 0, 4, LEAVE_DEFAULTS.count));
     return html`<div class="lv">

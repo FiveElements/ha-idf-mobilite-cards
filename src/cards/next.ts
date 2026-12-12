@@ -2,7 +2,14 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../localize';
 import { baseStyles } from '../core/ui/styles';
 import { IdfBaseCard, type GridOptions } from '../core/base-card';
-import { clampInt, filterDepartures, paused, staleDeparture, upcoming } from '../core/departures';
+import {
+  clampInt,
+  filterDepartures,
+  paused,
+  staleDeparture,
+  trafficUnverified,
+  upcoming,
+} from '../core/departures';
 import {
   boolField,
   configForm,
@@ -182,7 +189,14 @@ export class IdfMobiliteNextCard extends IdfBaseCard<NextConfig> {
     // L'état publié de la ligne (`lines[].traffic_status`) est porté par
     // l'attribut `lines` ; le départ ne sert que de repli.
     const line = data.lines.find((l) => l.line_id !== '' && l.line_id === first.line_id) ?? first;
-    const status = lineStatus(line, data.messages, data.departures, data.errors, ctx.now);
+    const status = lineStatus(
+      line,
+      data.messages,
+      data.departures,
+      data.errors,
+      ctx.now,
+      trafficUnverified(data, ctx.now)
+    );
     const shown = deps.slice(0, clampInt(c.count, 1, 4, NEXT_DEFAULTS.count));
     // Sans filtre de ligne, les passages suivants peuvent être d'une autre
     // ligne : chaque rangée porte alors son pictogramme, sans quoi l'usager

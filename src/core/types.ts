@@ -3,7 +3,8 @@ import type { HomeAssistant } from './ha-types';
 /**
  * L'état du trafic d'une ligne ou d'un arrêt, du plus léger au plus grave.
  * `unknown` : la récupération des messages de la ligne a échoué et aucun
- * message n'est en cache ; la carte ne conclut pas « Trafic normal ».
+ * message n'est en cache, l'intégration publie `traffic_status: null`, ou
+ * l'arrêt n'a pas de relevé récent ; la carte ne conclut pas « Trafic normal ».
  */
 export type TrafficKey = 'ok' | 'info' | 'warn' | 'stop' | 'unknown';
 
@@ -25,7 +26,10 @@ export interface LineInfo {
   operator: string;
   color: string;
   text_color: string;
-  /** État du trafic publié par l'intégration (contrat v1) ; absent avant. */
+  /**
+   * État du trafic publié par l'intégration (contrat v1) ; absent avant.
+   * `unknown` quand l'intégration publie `null` (v0.5.4).
+   */
   traffic_status?: TrafficKey;
 }
 
@@ -102,8 +106,13 @@ export interface StopData {
   errors: string[];
   /** Contrat v1 : version du contrat d'attributs ; `null` avant la v1. */
   contractVersion: number | null;
-  /** Contrat v1 : état du trafic de l'arrêt ; absent avant. */
+  /** Contrat v1 : état du trafic de l'arrêt ; absent avant, `unknown` s'il est publié nul. */
   trafficStatus?: TrafficKey;
+  /**
+   * Interrogation périodique de Home Assistant (`system_polling`, intégration
+   * v0.5.4, l'inverse de `pref_disable_polling`) ; absente avant.
+   */
+  systemPolling?: boolean;
   /** Contrat v1 : faux si l'interrogation de l'arrêt est suspendue. Vrai par défaut. */
   polling: boolean;
   /** Contrat v1 : la marche jusqu'à l'arrêt, ou `null`. */

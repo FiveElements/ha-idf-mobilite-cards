@@ -14,10 +14,16 @@ import {
   type ConfigForm,
 } from '../core/editor';
 import type { HomeAssistant } from '../core/ha-types';
-import { pollingSuspended, showsStale, syncOff } from '../core/departures';
+import { pollingSuspended, showsStale, syncOff, trafficUnverified } from '../core/departures';
 import { parseLine } from '../core/parse';
 import { firstStopDevice, resolveStops } from '../core/resolve';
-import { compareLines, lineStatus, messagesForLine, type TrafficStatus } from '../core/traffic';
+import {
+  compareLines,
+  currentMessages,
+  lineStatus,
+  messagesForLine,
+  type TrafficStatus,
+} from '../core/traffic';
 import type {
   Departure,
   IdfCardConfig,
@@ -44,35 +50,47 @@ const lineOf = (d: Departure): LineInfo => parseLine({ ...d });
 
 /**
  * L'ensemble des lignes desservies par les arrêts exploitables, sans doublon,
- * et tous leurs messages, départs et erreurs. Un arrêt sans attribut `lines`
- * (version ancienne de l'intégration, entité restaurée) retrouve ses lignes
- * dans ses départs, qui les répètent.
+ * et tous leurs messages encore valides à `now`, départs et erreurs. Un arrêt
+ * sans attribut `lines` (version ancienne de l'intégration, entité restaurée)
+ * retrouve ses lignes dans ses départs, qui les répètent. Une ligne sans
+ * `line_id` est écartée. `verified` : les lignes desservies par au moins un
+ * arrêt dont l'état du trafic est vérifié (`trafficUnverified`) ; pour les
+ * autres, « Trafic normal » devient « État inconnu ».
  */
-export function collectLines(stops: readonly StopView[]): {
+export function collectLines(
+  stops: readonly StopView[],
+  now: number
+): {
   lines: LineInfo[];
   messages: TrafficMessage[];
   departures: Departure[];
   errors: string[];
+  verified: Set<string>;
 } {
   const lines = new Map<string, LineInfo>();
   const messages = new Map<string, TrafficMessage>();
   const departures: Departure[] = [];
   const errors: string[] = [];
+  const verified = new Set<string>();
   for (const stop of stops) {
     const data = stop.data;
     if (!data) continue;
     const own = data.lines.length > 0 ? data.lines : data.departures.map(lineOf);
+    const checked = !trafficUnverified(data, now);
     for (const line of own) {
       if (line.line_id && !lines.has(line.line_id)) lines.set(line.line_id, line);
+      if (line.line_id && checked) verified.add(line.line_id);
     }
-    for (const m of data.messages) messages.set(m.id || `${m.title}|${m.text}`, m);
+    for (const m of currentMessages(data.messages, now)) {
+      messages.set(m.id || `${m.title}|${m.text}`, m);
+    }
     departures.push(...data.departures);
     errors.push(...data.errors);
   }
   const sorted = [...lines.values()];
   // oxlint-disable-next-line unicorn/no-array-sort -- le tableau trié est une copie fraîche, et toSorted est hors de lib ES2022 (voir AGENTS.md) : rien ne le polyfille dans un navigateur ancien.
   sorted.sort(compareLines);
-  return { lines: sorted, messages: [...messages.values()], departures, errors };
+  return { lines: sorted, messages: [...messages.values()], departures, errors, verified };
 }
 
 /**
@@ -84,11 +102,11 @@ function trafficRows(
   config: TrafficConfig,
   now: number
 ): { known: number; rows: { line: LineInfo; msgs: TrafficMessage[]; status: TrafficStatus }[] } {
-  const { lines, messages, departures, errors } = collectLines(stops);
+  const { lines, messages, departures, errors, verified } = collectLines(stops, now);
   const rows = lines.map((line) => ({
     line,
     msgs: messagesForLine(messages, line.line_id),
-    status: lineStatus(line, messages, departures, errors, now),
+    status: lineStatus(line, messages, departures, errors, now, !verified.has(line.line_id)),
   }));
   // « Normal » au sens strict : un état inconnu n'est pas masqué.
   return {

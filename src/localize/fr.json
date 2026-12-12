@@ -12,6 +12,7 @@
     "minutes_unit": "min",
     "loading": "Chargement…",
     "stale": "Données de {time} : mise à jour en échec",
+    "stale_day": "Données du {day} à {time} : mise à jour en échec",
     "stale_no_time": "Mise à jour en échec : horaires non actualisés",
     "stale_time": "horaire non actualisé",
     "unknown_time": "horaire inconnu",
@@ -19,6 +20,7 @@
     "polling_off": "Interrogation suspendue : horaires et messages ne sont plus actualisés",
     "sync_off": "Synchronisation désactivée : horaires et messages ne sont pas actualisés",
     "sync_off_time": "Synchronisation désactivée : horaires et messages ne sont pas actualisés (données de {time})",
+    "sync_off_day": "Synchronisation désactivée : horaires et messages ne sont pas actualisés (données du {day} à {time})",
     "show_more": "Afficher les {n} autres messages",
     "show_less": "Afficher moins",
     "quay": "Quai",
@@ -88,6 +90,8 @@
     "unknown_other": "{n} lignes en état inconnu",
     "stops_missing_one": "{n} arrêt sans données : ses lignes ne sont pas comptées",
     "stops_missing_other": "{n} arrêts sans données : leurs lignes ne sont pas comptées",
+    "stops_unread_one": "{n} arrêt sans relevé récent",
+    "stops_unread_other": "{n} arrêts sans relevé récent",
     "network": "Sur tout le réseau"
   },
   "next": {
@@ -149,6 +153,7 @@
     "age_now": "il y a moins d'une minute",
     "age_min": "il y a {n} min",
     "age_h": "il y a {n} h",
+    "age_d": "il y a {n} j",
     "next_poll": "prochain relevé à {time}",
     "sync": {
       "off": "Synchronisation : désactivée",
@@ -178,6 +183,7 @@
     "quota_unknown": "quota inconnu",
     "quota_low": "quota bas",
     "blocked": "bloqué jusqu'à {time}",
+    "blocked_day": "bloqué jusqu'au {day} à {time}",
     "planned": "{n} prévues par jour",
     "requests_one": "{n} requête aujourd'hui",
     "requests_other": "{n} requêtes aujourd'hui",
