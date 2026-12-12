@@ -78,6 +78,16 @@
     "no_departure": "Aucun passage prévu",
     "device_list": "La tuile suit un seul arrêt : « device_id » doit être un appareil, pas une liste. La carte utilise le premier de la liste."
   },
+  "leave_card": {
+    "name": "IDFM — Partir maintenant",
+    "description": "Quand partir à pied pour attraper le prochain passage.",
+    "no_walk": "Trajet à pied non configuré dans l'intégration",
+    "none": "Aucun départ atteignable",
+    "advised": "Heure de départ conseillée : {time}",
+    "row": "partir à {time}",
+    "alert": "il est temps de partir",
+    "device_list": "La carte « Partir maintenant » suit un seul arrêt : « device_id » doit être un appareil, pas une liste. La carte utilise le premier de la liste."
+  },
   "editor": {
     "device_id": "Arrêt (appareil Île-de-France Mobilités)",
     "device_id_helper": "L'appareil créé par l'intégration pour chaque arrêt suivi.",

@@ -85,6 +85,10 @@ export interface TrafficMessage {
 export interface WalkInfo {
   minutes: number | null;
   distance_m: number | null;
+  /** Marge ajoutée à la marche, en minutes ; absente si non publiée. */
+  margin?: number;
+  /** Seuil d'avertissement « il est temps de partir », en minutes ; absent si non publié. */
+  warn_before?: number;
 }
 
 /** Les attributs d'un capteur « Prochain départ », relus et assainis. */

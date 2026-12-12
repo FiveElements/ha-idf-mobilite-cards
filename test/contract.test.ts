@@ -109,6 +109,7 @@ describe('contrat d’attributs', () => {
     ['idf-mobilite-board-card', { device_id: ['dev_chatelet'] }],
     ['idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }],
     ['idf-mobilite-next-card', { device_id: 'dev_chatelet' }],
+    ['idf-mobilite-leave-card', { device_id: 'dev_chatelet' }],
   ] as const)(
     'les clés publiées mais non lues ne changent rien au rendu de %s',
     async (tag, config) => {
@@ -120,6 +121,42 @@ describe('contrat d’attributs', () => {
       expect(full.shadowRoot?.innerHTML).toBe(without.shadowRoot?.innerHTML);
     }
   );
+
+  it('la carte « Partir maintenant » rend v0.1 (sans trajet à pied) et v1', async () => {
+    const old = await mountCard(
+      'idf-mobilite-leave-card',
+      { device_id: 'dev_chatelet' },
+      hass(V01)
+    );
+    expect(text(old)).toContain("Trajet à pied non configuré dans l'intégration");
+    expect($(old, '.lv-name')?.textContent).toBe('Gare Démo');
+    expect($(old, '.target')).toBeNull();
+    const v1 = await mountCard('idf-mobilite-leave-card', { device_id: 'dev_chatelet' }, hass(V1));
+    // Le T9 est trop juste, le bus est supprimé : le RER Z, à partir dans 2 min.
+    expect($(v1, '.count')?.textContent?.trim()).toBe('Partir dans 2 min, il est temps de partir');
+    expect($(v1, '.target.urgent')).not.toBeNull();
+    expect($(v1, '.advised')?.textContent?.trim()).toBe('Heure de départ conseillée : 10:02');
+    expect($(v1, '.lv-walk')?.textContent?.trim()).toBe('7 min à pied (550 m)');
+    expect($(v1, '.trip .plat')?.textContent).toBe('Voie 2');
+    expect($(v1, '.lstatus.warn')?.textContent?.trim()).toBe('Interruption partielle');
+  });
+
+  it('relit walk.margin et walk.warn_before, absents d’une marche plus ancienne', () => {
+    expect(parseStop(entity(V1)).walk).toEqual({
+      minutes: 7,
+      distance_m: 550,
+      margin: 2,
+      warn_before: 5,
+    });
+    const old = parseStop(entity({ ...V01, walk: { minutes: 7, distance_m: 550 } })).walk;
+    expect(old).toEqual({ minutes: 7, distance_m: 550 });
+    expect(old !== null && 'warn_before' in old).toBe(false);
+    const odd = parseStop(entity({ ...V01, walk: { minutes: 7, margin: 'x', warn_before: -1 } }));
+    expect(odd.walk).toEqual({ minutes: 7, distance_m: null });
+    expect(parseStop(entity({ ...V01, walk: { minutes: 7, warn_before: 0 } })).walk).toMatchObject({
+      warn_before: 0,
+    });
+  });
 
   it('v1 seulement : marche, « Partir dans » et heure trop juste', async () => {
     const old = await mountCard('idf-mobilite-next-card', { device_id: 'dev_chatelet' }, hass(V01));

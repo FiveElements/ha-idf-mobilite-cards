@@ -68,8 +68,8 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 Cartes Lovelace pour l'intégration Home Assistant **Île-de-France Mobilités**
 (dépôt `FiveElements/ha-idf-mobilite`, domaine `idf_mobilite`) : un tableau
-des prochains départs, l'état du trafic par ligne et une tuile de prochain
-passage, dans le style de la signalétique IDFM. Distribuées par HACS, un seul
+des prochains départs, l'état du trafic par ligne, une tuile de prochain
+passage et une carte « Partir maintenant », dans le style de la signalétique IDFM. Distribuées par HACS, un seul
 fichier : `dist/idf-mobilite-cards.js`.
 
 ## Langue
@@ -151,8 +151,8 @@ absentes (intégration v0.1), la carte retombe sur sa propre logique.
 | clé v1 | lue par | repli sans elle |
 |---|---|---|
 | `departures[].running` | `isRunning` (`time.ts`) | les statuts `cancelled`, `departed`, `missed`, `notExpected` |
-| `departures[].leave_at` | `leaveLabel` (`time.ts`), `leaveChip` (`parts.ts`) | rien d'affiché |
-| `walk` (`minutes`, `distance_m`) | en-tête d'arrêt du tableau | rien d'affiché |
+| `departures[].leave_at` | `leaveLabel` (`time.ts`), `leaveChip` (`parts.ts`), carte « Partir maintenant » (`reachable`, `leave.ts`) | rien d'affiché ; « Trajet à pied non configuré » sans `walk` |
+| `walk` (`minutes`, `distance_m`, `margin`, `warn_before`) | en-tête d'arrêt du tableau et de « Partir maintenant » ; `warn_before` : seuil d'alerte de « Partir maintenant » | rien d'affiché ; seuil de 5 min (`WARN_BEFORE`) |
 | `traffic_status` (arrêt) et `lines[].traffic_status` | `stopStatus`, `lineStatus` (`traffic.ts`) ; la tuile cherche la ligne dans `lines` | déduit des messages ; aussi pour un `stop` qu'aucun message n'interrompt |
 | `messages[].category`, `scope` | `trafficStatus`, `messageList` | effet `NO_SERVICE` et sévérité |
 | `polling` | `stateNotices` (socle) | interrogation supposée active |
@@ -161,7 +161,7 @@ absentes (intégration v0.1), la carte retombe sur sa propre logique.
 du capteur « État du trafic » de l'intégration (`normal`, `disrupted`…),
 ramenées aux nôtres ; toute autre valeur est ignorée. Une clé v1 absente reste
 **absente** après `parse.ts` (pas `undefined`) : un objet v0.1 garde sa forme.
-`test/contract.test.ts` monte les trois cartes sur une forme v0.1 et une
+`test/contract.test.ts` monte chaque carte sur une forme v0.1 et une
 forme v1 (`test/fixtures/contract.ts`, « Gare Démo », lignes C09001 à
 C09003) et vérifie que la v1 garde toutes les clés de la v0.1. Un
 `contract_version` supérieur à 1 rend quand même, avec un avertissement
@@ -191,9 +191,9 @@ La table appareil → capteur est calculée une fois par **référence** de
 `hass.entities` (`WeakMap` dans `resolve.ts`) : Home Assistant remplace
 l'objet quand le registre change. Ne la recalculez pas à chaque rendu.
 
-La tuile ne suit qu'un arrêt : son `setConfig` ramène un `device_id` en liste
-au premier, et son `getConfigForm` porte un `assertConfig` qui lève sur une
-liste, pour que l'éditeur passe en YAML au lieu d'afficher un sélecteur vide.
+La tuile et la carte « Partir maintenant » ne suivent qu'un arrêt : leur
+`setConfig` ramène un `device_id` en liste au premier, et leur
+`getConfigForm` porte un `assertConfig` qui lève sur une liste, pour que l'éditeur passe en YAML au lieu d'afficher un sélecteur vide.
 Le tableau et la carte trafic font l'inverse (`assertDeviceList`) : leur
 sélecteur multiple lève une `TypeError` sur une chaîne.
 
@@ -292,6 +292,17 @@ périmé, par `stateNotices`) en tête et ne conclut jamais « Trafic normal » 
 la configuration (rangées et bandeaux), jamais d'un état écrit au rendu. Sans
 attribut `lines`, elle reconstruit les lignes depuis `departures`.
 
+La carte « Partir maintenant » (`idf-mobilite-leave-card`, `leave.ts`) vise le
+premier passage qui roule, pas dépassé, dont `leave_at` n'est pas antérieur
+au début de la minute courante (`reachable`) : « Partez maintenant » toute
+cette minute, puis le passage suivant. Le décompte vient de `leaveLabel`
+(minutes arrondies vers le bas, comme la tuile). Alerte quand il est
+inférieur ou égal à `walk.warn_before` (5 min sans lui) : bordure et texte
+en `--idf-warn`, doublés d'un `.sr-only` ; la pulsation n'existe que sous
+`prefers-reduced-motion: no-preference`. Sans `walk` ni aucun `leave_at`,
+« Trajet à pied non configuré dans l'intégration » ; sinon, sans passage
+atteignable, « Aucun départ atteignable ».
+
 ### Le style IDFM
 
 `src/core/ui/parts.ts` fabrique les pictogrammes : mode en carré (rond pour
@@ -343,7 +354,7 @@ carte ne lit jamais `entity.attributes` directement.
   de lint.** Corrigez le code, ou posez un `oxlint-disable-next-line` avec
   une justification en français.
 - **Le bundle ne doit jamais être vide** : `validate.yml` et `release.yml`
-  vérifient qu'il existe et qu'il contient les trois balises.
+  vérifient qu'il existe et qu'il contient la balise de chaque carte.
 - **Le tag est la seule version.** `VERSION` (`src/index.ts`) vient de
   `IDF_CARDS_VERSION`, injecté par `define` (`vite.config.ts`) depuis la
   variable `CARDS_VERSION` ; hors publication il vaut `dev`. Le champ

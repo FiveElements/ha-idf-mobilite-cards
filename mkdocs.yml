@@ -32,6 +32,7 @@ nav:
       - Prochains départs: cartes/tableau-des-departs.md
       - État du trafic: cartes/etat-du-trafic.md
       - Prochain passage: cartes/prochain-passage.md
+      - Partir maintenant: cartes/partir-maintenant.md
   - Le style IDFM: style-idfm.md
 
 # Une ancre morte est un avertissement, donc mkdocs build --strict echoue

@@ -58,9 +58,17 @@ function parseWalk(v: unknown): WalkInfo | null {
   if (!isRecord(v)) return null;
   const minutes = numOrNull(v.minutes);
   const distance = numOrNull(v.distance_m);
-  return minutes === null && distance === null
-    ? null
-    : { minutes: minutes === null ? null : Math.round(minutes), distance_m: distance };
+  if (minutes === null && distance === null) return null;
+  // `margin` et `warn_before` : une clé absente ou illisible reste absente,
+  // comme les autres clés v1 (un objet d'une intégration plus ancienne garde sa forme).
+  const margin = numOrNull(v.margin);
+  const warn = numOrNull(v.warn_before);
+  return {
+    minutes: minutes === null ? null : Math.round(minutes),
+    distance_m: distance,
+    ...(margin === null ? {} : { margin }),
+    ...(warn === null ? {} : { warn_before: warn }),
+  };
 }
 
 export function parseLine(r: Raw): LineInfo {

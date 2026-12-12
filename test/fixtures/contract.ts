@@ -104,7 +104,7 @@ export const V01 = {
  * disparaîtrait de la v1 ne serait sinon jamais vue par le test du contrat.
  *
  * Elle porte aussi des clés que l'intégration publie déjà sans que les cartes
- * les lisent (`next_poll`, `walk.margin`, `interest`, `freshness`,
+ * les lisent (`next_poll`, `walk.source`, `interest`, `freshness`,
  * `observed_at`…) : une carte doit les ignorer sans rien changer à son rendu.
  */
 const V1_LINES = {
@@ -247,7 +247,7 @@ export const V1 = {
  */
 export const V1_UNREAD = {
   stop: ['next_poll', 'interest', 'interest_reason', 'poll_interval', 'freshness', 'data_age'],
-  walk: ['margin', 'warn_before', 'source'],
+  walk: ['source'],
   departure: ['observed_at'],
 };
 

@@ -8,6 +8,7 @@ import { defineCard } from './core/registry';
 import { IdfMobiliteBoardCard, TAG as BOARD } from './cards/board';
 import { IdfMobiliteTrafficCard, TAG as TRAFFIC } from './cards/traffic';
 import { IdfMobiliteNextCard, TAG as NEXT } from './cards/next';
+import { IdfMobiliteLeaveCard, TAG as LEAVE } from './cards/leave';
 
 /**
  * La version annoncée en console. Le tag de publication est la seule
@@ -19,6 +20,7 @@ export const VERSION: string = IDF_CARDS_VERSION;
 defineCard(BOARD, IdfMobiliteBoardCard, t('board.name'), t('board.description'));
 defineCard(TRAFFIC, IdfMobiliteTrafficCard, t('traffic_card.name'), t('traffic_card.description'));
 defineCard(NEXT, IdfMobiliteNextCard, t('next.name'), t('next.description'));
+defineCard(LEAVE, IdfMobiliteLeaveCard, t('leave_card.name'), t('leave_card.description'));
 
 console.info(
   `%c IDF-MOBILITE-CARDS %c ${VERSION}`,
@@ -31,7 +33,8 @@ declare global {
     'idf-mobilite-board-card': IdfMobiliteBoardCard;
     'idf-mobilite-traffic-card': IdfMobiliteTrafficCard;
     'idf-mobilite-next-card': IdfMobiliteNextCard;
+    'idf-mobilite-leave-card': IdfMobiliteLeaveCard;
   }
 }
 
-export { IdfMobiliteBoardCard, IdfMobiliteTrafficCard, IdfMobiliteNextCard };
+export { IdfMobiliteBoardCard, IdfMobiliteTrafficCard, IdfMobiliteNextCard, IdfMobiliteLeaveCard };

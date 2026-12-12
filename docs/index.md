@@ -1,23 +1,24 @@
 # IDF Mobilités — Cartes
 
-Trois cartes Lovelace qui affichent, dans un tableau de bord Home Assistant
+Des cartes Lovelace qui affichent, dans un tableau de bord Home Assistant
 et dans le style de la signalétique **Île-de-France Mobilités**, les données
 temps réel de l'intégration
 [Île-de-France Mobilités](https://github.com/FiveElements/ha-idf-mobilite) :
-prochains départs, état du trafic et prochain passage.
+prochains départs, état du trafic, prochain passage et heure à laquelle partir.
 
 ![Les trois cartes : prochains départs, état du trafic et prochain passage](assets/apercu.svg)
 
 *Illustration synthétique : les arrêts sont des arrêts publics, les horaires
 et les messages sont inventés.*
 
-## Les trois cartes
+## Les cartes
 
 | Carte | Type | À quoi elle sert |
 | --- | --- | --- |
 | [Prochains départs](cartes/tableau-des-departs.md) | `custom:idf-mobilite-board-card` | Le tableau d'un écran en station, pour un ou plusieurs arrêts |
 | [État du trafic](cartes/etat-du-trafic.md) | `custom:idf-mobilite-traffic-card` | L'état de chaque ligne desservie par vos arrêts |
 | [Prochain passage](cartes/prochain-passage.md) | `custom:idf-mobilite-next-card` | Une tuile compacte, filtrée sur une ligne ou une destination |
+| [Partir maintenant](cartes/partir-maintenant.md) | `custom:idf-mobilite-leave-card` | Quand partir à pied pour attraper le prochain passage |
 
 Le rendu — pictogrammes, couleurs, thèmes — est décrit dans
 [Le style IDFM](style-idfm.md).
@@ -87,8 +88,8 @@ s'affiche comme avant.
 | Clé (contrat v1) | Ce que la carte en fait | Sans elle |
 | --- | --- | --- |
 | `departures[].running` | Décide si un passage peut se prendre (la tuile saute les autres) | Statut : supprimé, parti, manqué, non desservi |
-| `departures[].leave_at` | « Partir dans 4 min » (tuile) et pastille piéton (tableau) | Rien |
-| `walk` (`minutes`, `distance_m`) | « 7 min à pied (550 m) » à côté du nom de l'arrêt ; une distance sans minutes ne s'affiche pas | Rien |
+| `departures[].leave_at` | « Partir dans 4 min » (tuile, Partir maintenant) et pastille piéton (tableau) | Rien ; *Trajet à pied non configuré* (Partir maintenant) |
+| `walk` (`minutes`, `distance_m`, `warn_before`) | « 7 min à pied (550 m) » à côté du nom de l'arrêt ; une distance sans minutes ne s'affiche pas. `warn_before` : seuil d'alerte de Partir maintenant | Rien ; seuil de 5 min |
 | `traffic_status` (arrêt et `lines[]`) | État du trafic affiché, sauf un « interrompu » qu'aucun message n'interrompt (panne d'ascenseur) | Déduit des messages |
 | `messages[].category`, `scope` | « Interrompu » pour `interrupted`, icône d'ascenseur pour `equipment`, mention « À cet arrêt » ou « Tout le réseau » | Effet `NO_SERVICE` et sévérité |
 | `polling` | Bandeau « Interrogation suspendue » si le relevé a plus de 20 min | Interrogation supposée active |
