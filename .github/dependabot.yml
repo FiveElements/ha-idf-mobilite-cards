@@ -9,8 +9,8 @@ version: 2
 # ce que les utilisateurs installent, et mérite d'être lue seule.
 #
 # Les demandes sont fusionnées automatiquement dès que les vérifications
-# exigées sur `main` sont vertes (`workflows/dependabot.yml`), sauf une montée
-# MAJEURE de `lit`, qui attend une relecture. Ce flux réécrit aussi en
+# exigées sur `main` sont vertes (`workflows/dependabot.yml`), sauf les montées
+# MAJEURES, de quelque dépendance que ce soit, qui attendent une relecture. Ce flux réécrit aussi en
 # français le sujet du commit de fusion, puisque Dependabot titre en anglais.
 
 updates:
