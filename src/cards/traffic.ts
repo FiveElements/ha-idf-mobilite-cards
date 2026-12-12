@@ -23,6 +23,7 @@ import type {
   IdfCardConfig,
   LineInfo,
   RenderCtx,
+  StopData,
   StopView,
   TrafficMessage,
 } from '../core/types';
@@ -100,8 +101,72 @@ function trafficRows(
  * Un arrêt a-t-il un bandeau en tête ? Introuvable, indisponible ou en
  * chargement, interrogation suspendue, ou relevé périmé (`stateNotices`).
  */
-const hasBanner = (s: StopView, now: number): boolean =>
+export const hasBanner = (s: StopView, now: number): boolean =>
   !s.data || pollingSuspended(s.data, now) || isStale(s.data, now);
+
+/**
+ * Les bandeaux de tête d'une carte qui liste des lignes. Un arrêt introuvable
+ * ou indisponible est signalé, jamais passé sous silence : ses lignes et ses
+ * messages manquent, et la carte ne doit pas conclure « Trafic normal » ni
+ * « Aucun incident » à sa place. Un arrêt dont l'interrogation est suspendue
+ * et le relevé ancien l'est aussi : ses messages vieillissent ; un relevé
+ * périmé a le bandeau commun aux cartes (`stateNotices` du socle).
+ * Toute nouvelle branche se reporte dans `hasBanner` (`getCardSize`).
+ */
+export function stopProblems(
+  ctx: Pick<RenderCtx, 'stops' | 'loading' | 'now'>,
+  stateNotices: (data: StopData) => TemplateResult[]
+): TemplateResult[] {
+  return ctx.stops.flatMap((s) => {
+    if (s.status === 'missing')
+      return [notice(t('common.stop_missing', { ref: s.name }), 'problem')];
+    if (!s.data) {
+      return [
+        ctx.loading && s.pending
+          ? notice(`${s.name} : ${t('common.loading')}`)
+          : notice(t('traffic_card.stop_unavailable', { name: s.name }), 'problem'),
+      ];
+    }
+    return pollingSuspended(s.data, ctx.now)
+      ? [notice(t('traffic_card.stop_polling', { name: s.name }), 'state')]
+      : stateNotices(s.data);
+  });
+}
+
+/**
+ * Une rangée de ligne : pictogramme, état, et ses messages à déplier sous la
+ * clé `key` (état déplié du socle).
+ */
+export function lineRow(
+  line: LineInfo,
+  msgs: readonly TrafficMessage[],
+  status: TrafficStatus,
+  ctx: Pick<RenderCtx, 'isOpen' | 'toggle'>,
+  key: string
+): TemplateResult {
+  const content = html`${picto(line)}
+    <span class="st ${status.key}"
+      ><ha-icon icon=${status.icon} aria-hidden="true"></ha-icon>${status.label}</span
+    >`;
+  // Sans message, rien à déplier : un simple bloc, pas un bouton
+  // désactivé, qu'un lecteur d'écran annoncerait comme une commande cassée.
+  if (msgs.length === 0) {
+    return html`<div class="tl"><div class="static">${content}</div></div>`;
+  }
+  const open = ctx.isOpen(key);
+  const more = `${key}:all`;
+  return html`<div class="tl">
+    <button class="toggle" aria-expanded=${open ? 'true' : 'false'} @click=${() => ctx.toggle(key)}>
+      ${content}
+      <ha-icon
+        class="chev"
+        icon=${open ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+        aria-hidden="true"
+      ></ha-icon>
+    </button>
+    ${open ? messageList(msgs, { open: ctx.isOpen(more), toggle: () => ctx.toggle(more) }) : nothing}
+  </div>`;
+}
 
 /** État du trafic des lignes de vos arrêts. */
 export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
@@ -188,26 +253,7 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
   }
 
   protected renderBody(ctx: RenderCtx<TrafficConfig>): TemplateResult {
-    // Un arrêt introuvable ou indisponible est signalé, jamais passé sous
-    // silence : ses lignes et ses messages manquent, et la carte ne doit pas
-    // conclure « Trafic normal » ni « Aucun incident » à sa place. Un arrêt
-    // dont l'interrogation est suspendue et le relevé ancien l'est aussi : ses
-    // messages vieillissent ; un relevé périmé a le bandeau commun aux cartes.
-    // Toute nouvelle branche se reporte dans `hasBanner` (`getCardSize`).
-    const problems = ctx.stops.flatMap((s) => {
-      if (s.status === 'missing')
-        return [notice(t('common.stop_missing', { ref: s.name }), 'problem')];
-      if (!s.data) {
-        return [
-          ctx.loading && s.pending
-            ? notice(`${s.name} : ${t('common.loading')}`)
-            : notice(t('traffic_card.stop_unavailable', { name: s.name }), 'problem'),
-        ];
-      }
-      return pollingSuspended(s.data, ctx.now)
-        ? [notice(t('traffic_card.stop_polling', { name: s.name }), 'state')]
-        : this.stateNotices(s.data, ctx);
-    });
+    const problems = stopProblems(ctx, (data) => this.stateNotices(data, ctx));
     const { known, rows } = trafficRows(ctx.stops, ctx.config, ctx.now);
     if (known === 0) {
       return problems.length ? html`${problems}` : notice(t('traffic_card.no_line'));
@@ -220,35 +266,7 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
     return html`${problems}${repeat(
       rows,
       (r) => r.line.line_id,
-      ({ line, msgs, status }) => {
-        const key = `line:${line.line_id}`;
-        const content = html`${picto(line)}
-          <span class="st ${status.key}"
-            ><ha-icon icon=${status.icon} aria-hidden="true"></ha-icon>${status.label}</span
-          >`;
-        // Sans message, rien à déplier : un simple bloc, pas un bouton
-        // désactivé, qu'un lecteur d'écran annoncerait comme une commande cassée.
-        if (msgs.length === 0) {
-          return html`<div class="tl"><div class="static">${content}</div></div>`;
-        }
-        const open = ctx.isOpen(key);
-        const more = `${key}:all`;
-        return html`<div class="tl">
-          <button
-            class="toggle"
-            aria-expanded=${open ? 'true' : 'false'}
-            @click=${() => ctx.toggle(key)}
-          >
-            ${content}
-            <ha-icon
-              class="chev"
-              icon=${open ? 'mdi:chevron-up' : 'mdi:chevron-down'}
-              aria-hidden="true"
-            ></ha-icon>
-          </button>
-          ${open ? messageList(msgs, { open: ctx.isOpen(more), toggle: () => ctx.toggle(more) }) : nothing}
-        </div>`;
-      }
+      ({ line, msgs, status }) => lineRow(line, msgs, status, ctx, `line:${line.line_id}`)
     )}`;
   }
 }

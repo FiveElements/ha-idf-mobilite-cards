@@ -63,7 +63,7 @@ describe('contrat d’attributs', () => {
   it.each([
     ['v0.1', V01],
     ['v1', V1],
-  ])('les trois cartes rendent l’intégration %s', async (_name, attributes) => {
+  ])('les cartes rendent l’intégration %s', async (_name, attributes) => {
     const h = hass(attributes);
     const board = await mountCard('idf-mobilite-board-card', { device_id: ['dev_chatelet'] }, h);
     expect($$(board, '.row').map((r) => r.querySelector('.dest')?.textContent)).toEqual([
@@ -89,6 +89,15 @@ describe('contrat d’attributs', () => {
       'Trafic normal',
     ]);
 
+    // La vue réseau, sans arrêt configuré : la même lecture, groupée par mode.
+    const network = await mountCard('idf-mobilite-network-card', {}, h);
+    expect($$(network, '.tl .st').map((s) => s.textContent?.trim())).toEqual([
+      'Interruption partielle',
+      'Trafic normal',
+      'Trafic normal',
+    ]);
+    expect($(network, '.summary')?.textContent?.trim()).toBe('1 ligne perturbée');
+
     const tile = await mountCard('idf-mobilite-next-card', { device_id: 'dev_chatelet' }, h);
     // Le bus supprimé est sauté : le T9 puis le RER Z.
     expect($$(tile, '.nrow')).toHaveLength(2);
@@ -110,6 +119,7 @@ describe('contrat d’attributs', () => {
     ['idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }],
     ['idf-mobilite-next-card', { device_id: 'dev_chatelet' }],
     ['idf-mobilite-leave-card', { device_id: 'dev_chatelet' }],
+    ['idf-mobilite-network-card', {}],
   ] as const)(
     'les clés publiées mais non lues ne changent rien au rendu de %s',
     async (tag, config) => {

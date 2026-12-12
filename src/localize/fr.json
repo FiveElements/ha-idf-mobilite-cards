@@ -72,6 +72,22 @@
     "stop_unavailable": "{name} : données PRIM indisponibles, ses lignes ne sont pas affichées",
     "stop_polling": "{name} : interrogation suspendue, état du trafic non actualisé"
   },
+  "network_card": {
+    "name": "IDFM — Info trafic réseau",
+    "description": "Vue d'ensemble du trafic de toutes vos lignes, sans doublon.",
+    "title": "Info trafic",
+    "no_stop": "Aucun arrêt Île-de-France Mobilités configuré",
+    "no_line": "Aucune ligne connue pour vos arrêts",
+    "normal_one": "Trafic normal sur la ligne suivie",
+    "normal_other": "Trafic normal sur les {n} lignes suivies",
+    "disrupted_one": "{n} ligne perturbée",
+    "disrupted_other": "{n} lignes perturbées",
+    "unknown_one": "{n} ligne en état inconnu",
+    "unknown_other": "{n} lignes en état inconnu",
+    "stops_missing_one": "{n} arrêt sans données : ses lignes ne sont pas comptées",
+    "stops_missing_other": "{n} arrêts sans données : leurs lignes ne sont pas comptées",
+    "network": "Sur tout le réseau"
+  },
   "next": {
     "name": "IDF Mobilités — Prochain passage",
     "description": "Tuile compacte du prochain passage d'une ligne.",
@@ -106,6 +122,7 @@
     "show_clock": "Horloge",
     "show_mission": "Code mission (trains)",
     "hide_normal": "Masquer les lignes sans incident",
+    "only_disrupted": "Masquer les lignes au trafic normal",
     "name": "Nom affiché",
     "line": "Ligne (ex. T3a, 14, 91)",
     "line_helper": "Indice de ligne, sans le préfixe « RER ». Vide : toutes les lignes.",

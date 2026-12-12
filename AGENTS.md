@@ -69,7 +69,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 Cartes Lovelace pour l'intégration Home Assistant **Île-de-France Mobilités**
 (dépôt `FiveElements/ha-idf-mobilite`, domaine `idf_mobilite`) : un tableau
 des prochains départs, l'état du trafic par ligne, une tuile de prochain
-passage et une carte « Partir maintenant », dans le style de la signalétique IDFM. Distribuées par HACS, un seul
+passage, une carte « Partir maintenant » et une vue d'ensemble du trafic du réseau suivi, dans le style de la signalétique IDFM. Distribuées par HACS, un seul
 fichier : `dist/idf-mobilite-cards.js`.
 
 ## Langue
@@ -193,9 +193,17 @@ l'objet quand le registre change. Ne la recalculez pas à chaque rendu.
 
 La tuile et la carte « Partir maintenant » ne suivent qu'un arrêt : leur
 `setConfig` ramène un `device_id` en liste au premier, et leur
-`getConfigForm` porte un `assertConfig` qui lève sur une liste, pour que l'éditeur passe en YAML au lieu d'afficher un sélecteur vide.
-Le tableau et la carte trafic font l'inverse (`assertDeviceList`) : leur
+`getConfigForm` porte un `assertConfig` qui lève sur une liste, pour que
+l'éditeur passe en YAML au lieu d'afficher un sélecteur vide. Le tableau, la
+carte trafic et la carte réseau font l'inverse (`assertDeviceList`) : leur
 sélecteur multiple lève une `TypeError` sur une chaîne.
+
+La carte « Info trafic réseau » (`idf-mobilite-network-card`) est la seule
+dont l'arrêt est facultatif : elle redéfinit `resolve` du socle pour appeler
+`resolveStops(hass, config, { discover: true })`, qui, sans `device_id` ni
+`entity`/`entities`, prend tous les appareils de la table appareil →
+capteur (même `WeakMap`, jamais d'identifiant en dur). Sans l'option, une
+configuration vide ne donne aucun arrêt (« Choisissez un arrêt… »).
 
 Un identifiant explicite (`entity`, `entities`) doit désigner un capteur
 « Prochain départ » : le registre le dit (`translation_key`), sinon ses
@@ -236,7 +244,7 @@ les horaires). `stateNotices` fabrique les bandeaux « Interrogation
 suspendue » et « mise à jour en échec », communs aux cartes.
 
 Les options par défaut d'une carte vivent dans une constante
-(`BOARD_DEFAULTS`, `NEXT_DEFAULTS`, `TRAFFIC_DEFAULTS`) lue par `defaults()`
+(`BOARD_DEFAULTS`, `NEXT_DEFAULTS`, `TRAFFIC_DEFAULTS`, `NETWORK_DEFAULTS`) lue par `defaults()`
 **et** par `getConfigForm` : chaque champ porte `default`, que `ha-form`
 affiche ; sans lui, un interrupteur activé par défaut paraît éteint.
 
@@ -302,6 +310,15 @@ en `--idf-warn`, doublés d'un `.sr-only` ; la pulsation n'existe que sous
 `prefers-reduced-motion: no-preference`. Sans `walk` ni aucun `leave_at`,
 « Trajet à pied non configuré dans l'intégration » ; sinon, sans passage
 atteignable, « Aucun départ atteignable ».
+La carte réseau partage ses bandeaux et ses rangées avec la carte trafic
+(`stopProblems`, `lineRow`, `hasBanner` de `traffic.ts`). Elle fusionne les
+lignes de tous les arrêts par `line_id`, sinon `line_ref`, garde le pire des
+`lineStatus` calculés arrêt par arrêt (à gravité égale, « Interruption
+partielle »), dédoublonne les messages (`id`, sinon titre et texte), et
+trie par mode (`modeOf` : métro, RER, train, tram, bus, câble) puis par
+indice naturel. Son résumé ne dit « Trafic normal » que si aucune ligne
+n'est perturbée ni inconnue et que tous les arrêts sont lus ; sinon il
+compte les arrêts sans données.
 
 ### Le style IDFM
 

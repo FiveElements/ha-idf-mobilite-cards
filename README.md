@@ -30,6 +30,10 @@ l'intégration **[Île-de-France Mobilités](https://github.com/FiveElements/ha-
 - 🚶 **[Partir maintenant](https://fiveelements.github.io/ha-idf-mobilite-cards/cartes/partir-maintenant/)** — un grand
   compte à rebours jusqu'à l'heure de partir à pied pour attraper le
   prochain passage, avec une alerte quand il est temps.
+- 🗺️ **[Info trafic réseau](https://fiveelements.github.io/ha-idf-mobilite-cards/cartes/info-trafic-reseau/)** — toutes
+  les lignes suivies, une seule fois chacune, groupées par mode, avec un
+  résumé et les messages de tout le réseau ; sans configuration, elle suit
+  tous les arrêts de l'intégration.
 
 Les cartes signalent des horaires qui ne sont plus actualisés (quai en échec,
 relevé ancien) et une interrogation suspendue, plutôt que de les faire passer

@@ -3,11 +3,12 @@ import '../src/index';
 import { DOCS, defineCard } from '../src/core/registry';
 
 describe('enregistrement', () => {
-  it('définit les trois balises et les annonce au sélecteur de cartes', () => {
+  it('définit les quatre balises et les annonce au sélecteur de cartes', () => {
     for (const tag of [
       'idf-mobilite-board-card',
       'idf-mobilite-traffic-card',
       'idf-mobilite-next-card',
+      'idf-mobilite-network-card',
     ]) {
       expect(customElements.get(tag), tag).toBeDefined();
       expect(window.customCards?.find((c) => c.type === tag)).toMatchObject({

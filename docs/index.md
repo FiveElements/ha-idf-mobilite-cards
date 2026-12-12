@@ -4,7 +4,7 @@ Des cartes Lovelace qui affichent, dans un tableau de bord Home Assistant
 et dans le style de la signalétique **Île-de-France Mobilités**, les données
 temps réel de l'intégration
 [Île-de-France Mobilités](https://github.com/FiveElements/ha-idf-mobilite) :
-prochains départs, état du trafic, prochain passage et heure à laquelle partir.
+prochains départs, état du trafic, prochain passage, heure à laquelle partir et info trafic réseau.
 
 ![Les trois cartes : prochains départs, état du trafic et prochain passage](assets/apercu.svg)
 
@@ -19,6 +19,7 @@ et les messages sont inventés.*
 | [État du trafic](cartes/etat-du-trafic.md) | `custom:idf-mobilite-traffic-card` | L'état de chaque ligne desservie par vos arrêts |
 | [Prochain passage](cartes/prochain-passage.md) | `custom:idf-mobilite-next-card` | Une tuile compacte, filtrée sur une ligne ou une destination |
 | [Partir maintenant](cartes/partir-maintenant.md) | `custom:idf-mobilite-leave-card` | Quand partir à pied pour attraper le prochain passage |
+| [Info trafic réseau](cartes/info-trafic-reseau.md) | `custom:idf-mobilite-network-card` | Toutes les lignes suivies, sans doublon ; sans configuration, tous les arrêts |
 
 Le rendu — pictogrammes, couleurs, thèmes — est décrit dans
 [Le style IDFM](style-idfm.md).
@@ -68,6 +69,7 @@ garde une ancienne surcharge.
 | Message | Cause |
 | --- | --- |
 | *Choisissez un arrêt dans l'éditeur de la carte.* | Aucun `device_id` ni `entity` configuré |
+| *Aucun arrêt Île-de-France Mobilités configuré* | Carte Info trafic réseau : l'intégration n'a aucun arrêt |
 | *Arrêt introuvable : …* | L'appareil n'a pas de capteur « Prochain départ », ou l'identifiant explicite n'existe pas |
 | *Chargement…* | Le capteur est inscrit mais pas encore chargé, pendant la première minute de la carte (démarrage de Home Assistant) |
 | *Données PRIM indisponibles* | Le capteur existe mais est indisponible (intégration en échec, API injoignable) ; la carte trafic l'écrit sous la forme *« arrêt » : données PRIM indisponibles…* |

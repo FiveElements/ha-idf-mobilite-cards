@@ -47,6 +47,7 @@ body:
         - custom:idf-mobilite-board-card
         - custom:idf-mobilite-traffic-card
         - custom:idf-mobilite-next-card
+        - custom:idf-mobilite-network-card
     validations:
       required: true
 

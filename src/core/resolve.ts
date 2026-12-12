@@ -109,16 +109,27 @@ const stripSuffix = (name: string): string =>
  * alors ignorés. L'éditeur visuel ne montre que l'appareil ; si une surcharge
  * YAML oubliée passait devant, changer d'arrêt dans l'éditeur resterait sans
  * effet, sans rien qui dise pourquoi. Les identifiants explicites ne servent
- * que sans appareil.
+ * que sans appareil. Avec `discover`, une configuration sans l'un ni l'autre
+ * suit tous les arrêts de l'intégration.
  */
-export function resolveStops(hass: HomeAssistant, config: IdfCardConfig): StopView[] {
+export function resolveStops(
+  hass: HomeAssistant,
+  config: IdfCardConfig,
+  { discover = false }: { discover?: boolean } = {}
+): StopView[] {
   const refs: {
     ref: string;
     entityId: string | undefined;
     deviceId: string | undefined;
     explicit: boolean;
   }[] = [];
-  const devices = configuredDevices(config);
+  let devices = configuredDevices(config);
+  // `discover` (carte « Info trafic réseau ») : sans appareil ni identifiant
+  // configuré, tous les appareils d'arrêt du registre, par la même table que
+  // `stopEntityOfDevice`. Les autres cartes exigent toujours un arrêt.
+  if (discover && devices.length === 0 && configuredEntities(config).length === 0) {
+    devices = [...stopIndex(hass.entities).keys()];
+  }
   for (const dev of devices) {
     refs.push({
       ref: dev,

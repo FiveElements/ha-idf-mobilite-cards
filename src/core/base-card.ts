@@ -79,6 +79,14 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
   protected defaultTitle(): string {
     return '';
   }
+  /** Les arrêts de la carte ; une carte peut demander une autre résolution. */
+  protected resolve(hass: HomeAssistant, config: C): StopView[] {
+    return resolveStops(hass, config);
+  }
+  /** Le message affiché quand la configuration ne donne aucun arrêt. */
+  protected noStopText(): string {
+    return t('common.no_stop');
+  }
   /** Le contenu de la carte. Appelé seulement s'il y a au moins un arrêt configuré. */
   protected abstract renderBody(ctx: RenderCtx<C>): TemplateResult;
 
@@ -226,7 +234,7 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
     let body: TemplateResult;
     let live = '';
     try {
-      const stops: StopView[] = resolveStops(hass, config);
+      const stops: StopView[] = this.resolve(hass, config);
       this.resolvedIds = stops.flatMap((s) => (s.entityId ? [s.entityId] : []));
       if (!contractWarned && stops.some((s) => (s.data?.contractVersion ?? 0) > CONTRACT_VERSION)) {
         contractWarned = true;
@@ -237,7 +245,7 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
       live = this.announcement(stops, loading, now);
       body =
         stops.length === 0
-          ? notice(t('common.no_stop'))
+          ? notice(this.noStopText())
           : this.renderBody({
               hass,
               config,
