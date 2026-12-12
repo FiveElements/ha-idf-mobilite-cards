@@ -42,7 +42,7 @@ Les cartes signalent des horaires qui ne sont plus actualisés (quai en échec,
 relevé ancien) et une interrogation suspendue, plutôt que de les faire passer
 pour du temps réel.
 
-![Aperçu des trois cartes](docs/assets/apercu.svg)
+![Aperçu de trois des six cartes](docs/assets/apercu.svg)
 
 *Illustration synthétique : arrêts publics, horaires inventés.*
 

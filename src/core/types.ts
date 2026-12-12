@@ -199,7 +199,7 @@ export interface StopView {
   data: StopData | undefined;
 }
 
-/** La configuration commune aux trois cartes. */
+/** La configuration commune aux cartes. */
 export interface IdfCardConfig {
   type: string;
   /** Un appareil d'arrêt, ou plusieurs (tableau et trafic). */

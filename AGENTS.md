@@ -159,7 +159,7 @@ absentes (intégration v0.1), la carte retombe sur sa propre logique.
 | `messages[].category`, `scope` | `trafficStatus`, `messageList` | effet `NO_SERVICE` et sévérité |
 | `polling` | `stateNotices` (socle) | interrogation supposée active |
 | `interest`, `interest_reason`, `poll_interval`, `freshness`, `data_age`, `next_poll` (v0.4.0) | `collect` de `parseStop`, carte collecte | « Données de collecte non disponibles… » |
-| `sync_mode` (`off`, `on`, `timed`), `sync_until` (v0.5.0) | `collect.sync` de `parseStop`, `syncLabel` (`collect.ts`) | pas de ligne de synchronisation ; un mode inconnu est ignoré |
+| `sync_mode` (`off`, `on`, `timed`), `sync_until` (v0.5.0) | `collect.sync` de `parseStop`, `syncLabel` (`collect.ts`) ; `sync_mode` seul : `syncOff` (`departures.ts`), lu par `syncNotice` (socle), `showsStale`, `paused` et `pollingSuspended` | pas de ligne de synchronisation ni de bandeau « Synchronisation désactivée » ; un mode inconnu est ignoré |
 | `system_polling` (booléen, v0.5.4) | `systemPolling` de `parseStop`, « à la demande » de la carte collecte | le niveau `manual` |
 
 `traffic_status` accepte nos clés (`ok`, `info`, `warn`, `stop`) et celles
@@ -442,12 +442,15 @@ opacité. `test/styles.test.ts` calcule ces ratios. « À quai » pulse en **opa
 tableau passe la destination sur deux lignes et garde un horaire par rangée ;
 sous 300 px, « Partir maintenant » fait de même. Les couleurs de
 la signalétique sont écrites en dur dans `src/core/ui/styles.ts` — c'est
-l'objet des thèmes `dark` et `light` ; le thème `ha` ne lit que les
-variables CSS de Home Assistant.
+l'objet des thèmes `dark` et `light` ; le thème `ha` lit les variables CSS
+de Home Assistant, sauf les teintes de statut écrites en dur pour tenir le
+contraste (`--idf-warn`, `--idf-ok`, le texte de `.delay`) et le rouge
+d'erreur mêlé à la couleur du texte (`--idf-status`).
 
 **La couleur de ligne vient du serveur** et c'est la seule valeur qui atteint
 un attribut `style` : elle passe toujours par `safeColor` (`src/core/color.ts`),
-qui n'admet que l'hexadécimal strict.
+qui n'admet que l'hexadécimal strict. Une garde refuse toute liaison `style`
+ou `styleMap` hors de `parts.ts` et du squelette du socle.
 
 **Aucun guillemet oblique dans `styles.ts`**, commentaires compris : le
 fichier est un gabarit `css`, et un guillemet oblique le fermerait.

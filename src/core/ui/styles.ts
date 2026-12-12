@@ -1,12 +1,12 @@
 import { css } from 'lit';
 
 /*
- * Styles communs aux trois cartes.
+ * Styles communs aux cartes.
  *
  * Les couleurs écrites ici sont celles de la signalétique Île-de-France
  * Mobilités (bleu nuit #141b4d, jaune #ffcd00) : c'est l'objet même des
- * thèmes dark et light. Le thème ha, lui, ne lit que les variables CSS de
- * Home Assistant.
+ * thèmes dark et light. Le thème ha lit les variables CSS de Home Assistant,
+ * sauf les teintes de statut, écrites en dur pour tenir le contraste.
  *
  * Aucun guillemet oblique dans ce fichier, commentaires compris : tout le
  * fichier est un gabarit css, et un guillemet oblique le fermerait.

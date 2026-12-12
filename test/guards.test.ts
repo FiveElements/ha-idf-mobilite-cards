@@ -142,10 +142,10 @@ describe('garde : aucun HTML brut', () => {
     /document\.write/,
     /\beval\s*\(/,
     /\bnew\s+Function\b/,
-    // Une valeur du serveur dans un lien ou un cadre : `javascript:` passe
-    // l'échappement de Lit, qui n'échappe que le texte.
-    /\bhref=\$\{/,
-    /\bsrcdoc=\$\{/,
+    // Une valeur du serveur dans un lien, une source, un cadre ou un
+    // formulaire, guillemets ou non : `javascript:` passe l'échappement de
+    // Lit, qui n'échappe que le texte.
+    /\b(?:href|src|srcdoc|action|formaction)=["']?\$\{/,
     // Les retours à la ligne passent par `white-space: pre-line`.
     /<br\b/i,
   ];
@@ -167,6 +167,10 @@ describe('garde : aucun HTML brut', () => {
       "new Function('return 1')",
       'html`<a href=${url}>`',
       'html`<iframe srcdoc=${page}>`',
+      'html`<a href="${url}">`',
+      "html`<img src='${url}'>`",
+      'html`<form action=${url}>`',
+      'html`<button formaction="${url}">`',
       'text.replace(/\\n/g, "<BR>")',
     ];
     for (const s of SNIPPETS)
@@ -175,6 +179,39 @@ describe('garde : aucun HTML brut', () => {
         s
       ).toBe(true);
     expect(FORBIDDEN.some((re) => re.test('html`<span>${text}</span>`'))).toBe(false);
+  });
+});
+
+describe('garde : aucun style lié hors des pictogrammes et du squelette', () => {
+  // La couleur de ligne vient du serveur : seule `parts.ts` la pose, après
+  // `safeColor`. Le socle ne lie que la hauteur du squelette, un nombre.
+  const ALLOWED = [join('src', 'core', 'ui', 'parts.ts'), join('src', 'core', 'base-card.ts')];
+  const STYLE_BINDING = [/\bstyle=(?:"[^"]*|'[^']*)?\$\{/, /styleMap/];
+
+  it('src/ ne lie aucun attribut style hors de parts.ts et base-card.ts', () => {
+    const files = SRC();
+    expect(files.map(([f]) => f)).toEqual(expect.arrayContaining(ALLOWED));
+    for (const [file, body] of files) {
+      if (ALLOWED.includes(file)) continue;
+      for (const re of STYLE_BINDING) expect(re.test(body), `${file} : ${String(re)}`).toBe(false);
+    }
+  });
+
+  it('la garde attrape bien une liaison de style', () => {
+    const SNIPPETS = [
+      'html`<span style=${css}>`',
+      'html`<span style="color: ${color}">`',
+      "html`<span style='color: ${color}'>`",
+      "import { styleMap } from 'lit/directives/style-map.js'",
+    ];
+    for (const s of SNIPPETS)
+      expect(
+        STYLE_BINDING.some((re) => re.test(s)),
+        s
+      ).toBe(true);
+    expect(STYLE_BINDING.some((re) => re.test('html`<span class=${c} style="color: red">`'))).toBe(
+      false
+    );
   });
 });
 

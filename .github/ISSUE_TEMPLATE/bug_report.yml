@@ -48,6 +48,8 @@ body:
         - custom:idf-mobilite-traffic-card
         - custom:idf-mobilite-next-card
         - custom:idf-mobilite-network-card
+        - custom:idf-mobilite-leave-card
+        - custom:idf-mobilite-collect-card
     validations:
       required: true
 

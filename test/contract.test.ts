@@ -153,7 +153,7 @@ describe('contrat d’attributs', () => {
     'les clés publiées mais non lues ne changent rien au rendu de %s',
     async (tag, config) => {
       expect(bare).not.toHaveProperty('freshness');
-      expect(bare).not.toHaveProperty('sync_mode');
+      expect(bare).toHaveProperty('sync_mode', 'timed');
       expect(bare).toHaveProperty('walk.minutes', 7);
       const full = await mountCard(tag, config, hass(V1));
       const without = await mountCard(tag, config, hass(bare));
@@ -161,6 +161,30 @@ describe('contrat d’attributs', () => {
       expect(full.shadowRoot?.innerHTML).toBe(without.shadowRoot?.innerHTML);
     }
   );
+
+  // La forme réelle d'un arrêt en pause : synchronisation désactivée,
+  // interrogation arrêtée, collecte suspendue. Un seul bandeau neutre, jamais
+  // « Interrogation suspendue » en plus.
+  it.each([
+    ['idf-mobilite-board-card', { device_id: ['dev_chatelet'] }],
+    ['idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }],
+    ['idf-mobilite-next-card', { device_id: 'dev_chatelet' }],
+    ['idf-mobilite-leave-card', { device_id: 'dev_chatelet' }],
+    ['idf-mobilite-network-card', {}],
+  ] as const)('synchronisation désactivée : un seul bandeau neutre sur %s', async (tag, config) => {
+    const off = { ...V1, sync_mode: 'off', polling: false, interest: 'suspended' };
+    const el = await mountCard(tag, config, hass(off));
+    expect($$(el, '.sync-off').map((e) => e.textContent)).toEqual([
+      'Synchronisation désactivée : horaires et messages ne sont pas actualisés (données de 09:59)',
+    ]);
+    expect(text(el)).not.toContain('Interrogation suspendue');
+    // Sans heure de relevé connue : le même bandeau, sans heure.
+    const unknown = await mountCard(tag, config, hass({ ...off, last_update: null }));
+    expect($$(unknown, '.sync-off').map((e) => e.textContent)).toEqual([
+      'Synchronisation désactivée : horaires et messages ne sont pas actualisés',
+    ]);
+    expect(text(unknown)).not.toContain('Interrogation suspendue');
+  });
 
   it('la carte « Partir maintenant » rend v0.1 (sans trajet à pied) et v1', async () => {
     const old = await mountCard(
