@@ -187,7 +187,7 @@ describe('carte tableau des départs', () => {
       { device_id: ['dev_vide', 'dev_gare_de_lyon'] },
       hass
     );
-    expect(text(el)).toContain('Arrêt introuvable : dev_vide');
+    expect(text(el)).toContain('Arrêt introuvable : Appareil sans capteur');
     expect(text(el)).toContain('Données PRIM indisponibles');
     expect($$(el, '.section')).toHaveLength(2);
   });
@@ -359,7 +359,7 @@ describe('carte tableau des départs', () => {
     const cells = $$(el, '.row .tc');
     expect(cells[0]?.classList.contains('late')).toBe(true);
     expect(cells[1]?.classList.contains('late')).toBe(false);
-    expect($(el, '.walk')?.textContent).toBe('7 min à pied');
+    expect($(el, '.walk')?.textContent).toBe('7 min à pied (550 m)');
 
     const off = await mount(
       { walk: { minutes: 7 }, departures: [dep('m14', 12, { leave_at: inMinutes(5) })] },
@@ -368,6 +368,28 @@ describe('carte tableau des départs', () => {
     expect($(off, '.leave')).toBeNull();
     expect($(off, '.walk')).toBeNull();
     expect($(off, '.row')).not.toBeNull();
+  });
+
+  it('temps de marche sans distance, et distance seule non affichée', async () => {
+    const minutes = await mount({ walk: { minutes: 7 } });
+    expect($(minutes, '.walk')?.textContent).toBe('7 min à pied');
+    // La clé du catalogue exige les minutes : une distance seule ne s'affiche pas.
+    const distance = await mount({ walk: { distance_m: 550 } });
+    expect($(distance, '.walk')).toBeNull();
+    expect($(distance, 'h3.stop-head')?.textContent).toContain('Châtelet - Les Halles');
+  });
+
+  it('une rangée dont aucun passage ne roule a la destination barrée', async () => {
+    const el = await mount({
+      departures: [
+        dep('m14', 3, { status: 'notExpected', destination: 'Olympiades' }),
+        dep('m14', 9, { running: false, destination: 'Olympiades' }),
+        dep('rerB', 4, { destination: 'Aéroport CDG 2' }),
+      ],
+    });
+    const rows = $$(el, '.row');
+    expect(rows.map((r) => r.classList.contains('cancelled'))).toEqual([true, false]);
+    expect(rows[0]?.querySelector('.dest')?.textContent).toBe('Olympiades');
   });
 
   it('plafonne la liste dépliée et propose la suite', async () => {
@@ -385,10 +407,34 @@ describe('carte tableau des départs', () => {
     const el = await mount({
       departures: [dep('t3a', 4)],
       messages: [msg(['t3a'], { severity: 'information' })],
+      traffic_status: 'warn',
+    });
+    expect($(el, '.banner.warn')).not.toBeNull();
+    expect($(el, '.banner button')?.textContent).toContain('Perturbations sur');
+  });
+
+  it('bandeau : un « stop » publié pour une panne d’ascenseur reste une information', async () => {
+    const el = await mount({
+      departures: [dep('t3a', 4)],
+      messages: [msg(['t3a'], { severity: 'information', effect: 'NO_SERVICE' })],
       traffic_status: 'stop',
     });
-    expect($(el, '.banner.stop')).not.toBeNull();
-    expect($(el, '.banner button')?.textContent).toContain('Interruptions sur');
+    expect($(el, '.banner.info')).not.toBeNull();
+    expect($(el, '.banner button')?.textContent).toContain('Informations sur');
+  });
+
+  it('bandeau : interruption démentie par un passage temps réel, comme la tuile', async () => {
+    const el = await mount({
+      departures: [dep('t3a', 4)],
+      messages: [msg(['t3a'], { effect: 'NO_SERVICE' })],
+    });
+    expect($(el, '.banner.warn')).not.toBeNull();
+    expect($(el, '.banner button')?.textContent).toContain('Perturbations sur');
+    const gone = await mount({
+      departures: [dep('t3a', 4, { realtime: false })],
+      messages: [msg(['t3a'], { effect: 'NO_SERVICE' })],
+    });
+    expect($(gone, '.banner button')?.textContent).toContain('Interruptions sur');
   });
 
   it('un ascenseur hors service ne fait pas un bandeau « perturbation »', async () => {

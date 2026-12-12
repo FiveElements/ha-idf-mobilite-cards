@@ -10,7 +10,7 @@ import {
   worst,
 } from '../src/core/traffic';
 import { parseDeparture, parseLine, parseMessage, parseStop } from '../src/core/parse';
-import { LINES, dep, msg, stopAttributes } from './fixtures/data';
+import { LINES, NOW, dep, msg, stopAttributes } from './fixtures/data';
 
 const m = (extra: Record<string, unknown>) => parseMessage(msg(['t3a'], extra));
 const entity = (a: Record<string, unknown>) => ({
@@ -70,9 +70,55 @@ describe('statut trafic', () => {
   });
   it('stopStatus préfère l’état publié par l’intégration', () => {
     expect(stopStatus(parseStop(entity({ messages: [msg(['t3a'])] }))).key).toBe('warn');
-    expect(stopStatus(parseStop(entity({ messages: [], traffic_status: 'stop' }))).key).toBe(
+    const cut = [msg(['t3a'], { effect: 'NO_SERVICE' })];
+    expect(stopStatus(parseStop(entity({ messages: cut, traffic_status: 'stop' }))).key).toBe(
       'stop'
     );
+    expect(stopStatus(parseStop(entity({ messages: [], traffic_status: 'warn' }))).key).toBe(
+      'warn'
+    );
+  });
+  it('un « stop » publié qu’aucun message n’interrompt retombe sur les messages', () => {
+    // L'intégration publie « stop » pour tout NO_SERVICE, panne d'ascenseur
+    // rétrogradée en information comprise.
+    const lift = [msg(['t3a'], { severity: 'information', effect: 'NO_SERVICE' })];
+    expect(stopStatus(parseStop(entity({ messages: lift, traffic_status: 'stop' }))).key).toBe(
+      'info'
+    );
+    const t3a = parseLine(LINES.t3a);
+    expect(lineStatus({ ...t3a, traffic_status: 'stop' }, lift.map(parseMessage)).key).toBe('info');
+    const cut = [parseMessage(msg(['t3a'], { category: 'interrupted' }))];
+    expect(lineStatus({ ...t3a, traffic_status: 'stop' }, cut).key).toBe('stop');
+  });
+  it('stopStatus : une ligne en échec sans message donne « État inconnu »', () => {
+    expect(stopStatus(parseStop(entity({ errors: ['C01391: PrimError'] })))).toMatchObject({
+      key: 'unknown',
+      label: 'État inconnu',
+    });
+    // Un quai en échec ne dit rien du trafic.
+    expect(
+      stopStatus(parseStop(entity({ errors: ['STIF:StopPoint:Q:00000:: PrimError'] }))).key
+    ).toBe('ok');
+  });
+  it('stopStatus avec l’heure : interruption démentie partout, « Interruption partielle »', () => {
+    const data = parseStop(
+      entity({
+        messages: [msg(['t3a'], { effect: 'NO_SERVICE' })],
+        lines: [LINES.t3a],
+        departures: [dep('t3a', 2)],
+      })
+    );
+    expect(stopStatus(data, NOW)).toMatchObject({ key: 'warn', label: 'Interruption partielle' });
+    expect(stopStatus(data).key).toBe('stop');
+    // Un message d'interruption sans ligne connue garde l'interruption.
+    const unknownLine = parseStop(
+      entity({
+        messages: [msg(['t3a'], { effect: 'NO_SERVICE' }), msg(['m14'], { effect: 'NO_SERVICE' })],
+        lines: [LINES.t3a],
+        departures: [dep('t3a', 2)],
+      })
+    );
+    expect(stopStatus(unknownLine, NOW).key).toBe('stop');
   });
   it('lineStatus : état publié, état inconnu et interruption partielle', () => {
     const t3a = parseLine(LINES.t3a);
@@ -89,14 +135,21 @@ describe('statut trafic', () => {
     expect(lineStatus(t3a, [], [], ['C01384: PrimError']).key).toBe('ok');
     // Interrompu, mais un tram suivi en temps réel roule encore à l'arrêt.
     const running = [parseDeparture(dep('t3a', 2))];
-    expect(lineStatus(t3a, cut, running)).toMatchObject({
+    expect(lineStatus(t3a, cut, running, [], NOW)).toMatchObject({
       key: 'warn',
       label: 'Interruption partielle',
     });
     const theoretical = [parseDeparture(dep('t3a', 2, { realtime: false }))];
-    expect(lineStatus(t3a, cut, theoretical).key).toBe('stop');
+    expect(lineStatus(t3a, cut, theoretical, [], NOW).key).toBe('stop');
     const cancelled = [parseDeparture(dep('t3a', 2, { status: 'cancelled' }))];
-    expect(lineStatus(t3a, cut, cancelled).key).toBe('stop');
+    expect(lineStatus(t3a, cut, cancelled, [], NOW).key).toBe('stop');
+    // Un passage dépassé ne dément plus l'interruption.
+    const gone = [parseDeparture(dep('t3a', -5))];
+    expect(lineStatus(t3a, cut, gone, [], NOW).key).toBe('stop');
+    // Ni un passage d'un quai en échec : son horaire n'est plus actualisé.
+    expect(lineStatus(t3a, cut, running, ['STIF:StopPoint:Q:00000:: PrimError'], NOW).key).toBe(
+      'stop'
+    );
   });
   it('lineFailed ne reconnaît que le préfixe exact de la ligne', () => {
     expect(lineFailed(['C01391: PrimError'], 'C01391')).toBe(true);

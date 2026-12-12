@@ -153,7 +153,7 @@ absentes (intégration v0.1), la carte retombe sur sa propre logique.
 | `departures[].running` | `isRunning` (`time.ts`) | les statuts `cancelled`, `departed`, `missed`, `notExpected` |
 | `departures[].leave_at` | `leaveLabel` (`time.ts`), `leaveChip` (`parts.ts`) | rien d'affiché |
 | `walk` (`minutes`, `distance_m`) | en-tête d'arrêt du tableau | rien d'affiché |
-| `traffic_status` (arrêt) et `lines[].traffic_status` | `stopStatus`, `lineStatus` (`traffic.ts`) | déduit des messages |
+| `traffic_status` (arrêt) et `lines[].traffic_status` | `stopStatus`, `lineStatus` (`traffic.ts`) ; la tuile cherche la ligne dans `lines` | déduit des messages ; aussi pour un `stop` qu'aucun message n'interrompt |
 | `messages[].category`, `scope` | `trafficStatus`, `messageList` | effet `NO_SERVICE` et sévérité |
 | `polling` | `stateNotices` (socle) | interrogation supposée active |
 
@@ -278,11 +278,18 @@ garde au moins un passage qui roule par rangée.
 L'état d'une ligne (`lineStatus`) : `traffic_status` publié, sinon déduit des
 messages. Interrompu : catégorie `interrupted`, ou `NO_SERVICE` **sur une
 perturbation** (l'intégration rétrograde en information les pannes
-d'ascenseur en gardant `NO_SERVICE`). Interrompu alors qu'un passage temps
-réel de la ligne roule encore : « Interruption partielle ».
+d'ascenseur en gardant `NO_SERVICE`). Un `stop` publié qu'aucun message
+n'interrompt selon cette règle est écarté (l'intégration publie `stop` pour
+tout `NO_SERVICE`). Interrompu alors qu'un passage temps réel de la ligne
+roule encore, non dépassé à `now` et hors quai en échec : « Interruption
+partielle ». `stopStatus(data, now)` applique la même règle à chaque ligne
+visée (bandeau du tableau) ; sans `now` (zone `aria-live`), non. Un arrêt
+« normal » avec une ligne en échec dans `errors` est « État inconnu ».
 
-La carte trafic signale un arrêt `missing` ou `unavailable` en tête et ne
-conclut jamais « Trafic normal » ni « Aucun incident » à sa place. Sans
+La carte trafic signale un arrêt `missing` ou `unavailable` (et un relevé
+périmé, par `stateNotices`) en tête et ne conclut jamais « Trafic normal » ni
+« Aucun incident » à sa place. Son `getCardSize` se calcule depuis `hass` et
+la configuration (rangées et bandeaux), jamais d'un état écrit au rendu. Sans
 attribut `lines`, elle reconstruit les lignes depuis `departures`.
 
 ### Le style IDFM

@@ -88,8 +88,8 @@ s'affiche comme avant.
 | --- | --- | --- |
 | `departures[].running` | Décide si un passage peut se prendre (la tuile saute les autres) | Statut : supprimé, parti, manqué, non desservi |
 | `departures[].leave_at` | « Partir dans 4 min » (tuile) et pastille piéton (tableau) | Rien |
-| `walk` (`minutes`, `distance_m`) | « 7 min à pied » à côté du nom de l'arrêt | Rien |
-| `traffic_status` (arrêt et `lines[]`) | État du trafic affiché | Déduit des messages |
+| `walk` (`minutes`, `distance_m`) | « 7 min à pied (550 m) » à côté du nom de l'arrêt ; une distance sans minutes ne s'affiche pas | Rien |
+| `traffic_status` (arrêt et `lines[]`) | État du trafic affiché, sauf un « interrompu » qu'aucun message n'interrompt (panne d'ascenseur) | Déduit des messages |
 | `messages[].category`, `scope` | « Interrompu » pour `interrupted`, icône d'ascenseur pour `equipment`, mention « À cet arrêt » ou « Tout le réseau » | Effet `NO_SERVICE` et sévérité |
 | `polling` | Bandeau « Interrogation suspendue » si le relevé a plus de 20 min | Interrogation supposée active |
 

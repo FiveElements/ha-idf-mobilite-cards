@@ -138,7 +138,7 @@ export class IdfMobiliteNextCard extends IdfBaseCard<NextConfig> {
   }
 
   static getStubConfig(hass?: HomeAssistant): Partial<NextConfig> {
-    return { device_id: firstStopDevice(hass) ?? '', count: 2, theme: 'dark' };
+    return { device_id: firstStopDevice(hass) ?? '', count: NEXT_DEFAULTS.count, theme: 'dark' };
   }
 
   protected defaults(): Partial<NextConfig> {
@@ -160,7 +160,7 @@ export class IdfMobiliteNextCard extends IdfBaseCard<NextConfig> {
     const c = ctx.config;
     const name = typeof c.name === 'string' && c.name ? c.name : stop.name;
     if (stop.status === 'missing') {
-      return notice(t('common.stop_missing', { ref: stop.ref }), 'problem');
+      return notice(t('common.stop_missing', { ref: stop.name }), 'problem');
     }
     const data = stop.data;
     if (!data) {
@@ -185,7 +185,10 @@ export class IdfMobiliteNextCard extends IdfBaseCard<NextConfig> {
         ${notices}${pollingSuspended(data, ctx.now) ? nothing : notice(t('next.no_departure'))}
       </div>`;
     }
-    const status = lineStatus(first, data.messages, data.departures, data.errors);
+    // L'état publié de la ligne (`lines[].traffic_status`) est porté par
+    // l'attribut `lines` ; le départ ne sert que de repli.
+    const line = data.lines.find((l) => l.line_id !== '' && l.line_id === first.line_id) ?? first;
+    const status = lineStatus(line, data.messages, data.departures, data.errors, ctx.now);
     const shown = deps.slice(0, clampInt(c.count, 1, 4, NEXT_DEFAULTS.count));
     // Sans filtre de ligne, les passages suivants peuvent être d'une autre
     // ligne : chaque rangée porte alors son pictogramme, sans quoi l'usager
