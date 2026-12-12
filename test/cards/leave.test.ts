@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { IdfMobiliteLeaveCard, reachable } from '../../src/cards/leave';
 import { parseDeparture } from '../../src/core/parse';
 import { makeHass } from '../fixtures/hass';
-import { LINES, NOW, dep, inMinutes, msg, stopAttributes } from '../fixtures/data';
+import { LINES, NOW, dep, leaveAt, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, mountCard, text } from '../fixtures/mount';
+import { baseStyles } from '../../src/core/ui/styles';
 
 const TAG = 'idf-mobilite-leave-card';
 const A = 'sensor.arret_demo_prochain_depart';
@@ -23,11 +24,17 @@ const mount = (attributes: Record<string, unknown>, config: Record<string, unkno
 
 const WALK = { minutes: 8, distance_m: 580, margin: 2, warn_before: 5, source: 'estimate' };
 const DEPS = [
-  dep('m14', 16, { destination: 'Olympiades', platform: '2', leave_at: inMinutes(8) }),
-  dep('t3a', 20, { destination: 'Porte de Vincennes', leave_at: inMinutes(12) }),
-  dep('m14', 25, { destination: 'Saint-Denis Pleyel', leave_at: inMinutes(17) }),
-  dep('m14', 31, { destination: 'Olympiades', leave_at: inMinutes(23) }),
+  dep('m14', 16, { destination: 'Olympiades', platform: '2', leave_at: leaveAt(8) }),
+  dep('t3a', 20, { destination: 'Porte de Vincennes', leave_at: leaveAt(12) }),
+  dep('m14', 25, { destination: 'Saint-Denis Pleyel', leave_at: leaveAt(17) }),
+  dep('m14', 31, { destination: 'Olympiades', leave_at: leaveAt(23) }),
 ];
+/** Les styles propres à la carte, sans le socle qu'elle reprend. */
+const OWN_CSS = [IdfMobiliteLeaveCard.styles]
+  .flat()
+  .filter((s) => s !== baseStyles)
+  .map((s) => ('cssText' in s ? s.cssText : ''))
+  .join('');
 /** Le texte visible du compte à rebours, sans le texte réservé aux lecteurs d'écran. */
 const visible = (el: HTMLElement): string =>
   [...($(el, '.count')?.childNodes ?? [])]
@@ -41,7 +48,7 @@ const visible = (el: HTMLElement): string =>
 
 /** Une carte dont le passage cible est à partir dans `n` min. */
 const at = (n: number, walk: Record<string, unknown>) =>
-  mount({ walk, departures: [dep('m14', n + 8, { leave_at: inMinutes(n) })] });
+  mount({ walk, departures: [dep('m14', n + 8, { leave_at: leaveAt(n) })] });
 
 describe('carte « Partir maintenant »', () => {
   it('décompte jusqu’à l’heure conseillée du premier passage atteignable', async () => {
@@ -71,12 +78,12 @@ describe('carte « Partir maintenant »', () => {
   it('bascule sur « Partez maintenant » à l’heure dite, et le reste toute la minute', async () => {
     const one = await mount({
       walk: WALK,
-      departures: [dep('m14', 9, { leave_at: inMinutes(1) })],
+      departures: [dep('m14', 9, { leave_at: leaveAt(1) })],
     });
     expect(visible(one)).toBe('Partir dans 1 min');
     const now = await mount({
       walk: WALK,
-      departures: [dep('m14', 8, { leave_at: inMinutes(0) })],
+      departures: [dep('m14', 8, { leave_at: leaveAt(0) })],
     });
     expect(visible(now)).toBe('Partez maintenant');
     // Une heure conseillée au début de la minute courante n'est pas passée.
@@ -93,7 +100,7 @@ describe('carte « Partir maintenant »', () => {
       walk: WALK,
       departures: [
         dep('t3a', 6, { destination: 'Trop tard', leave_at: new Date(NOW - 1000).toISOString() }),
-        dep('m14', 14, { destination: 'Olympiades', leave_at: inMinutes(6) }),
+        dep('m14', 14, { destination: 'Olympiades', leave_at: leaveAt(6) }),
       ],
     });
     expect(visible(el)).toBe('Partir dans 6 min');
@@ -106,10 +113,10 @@ describe('carte « Partir maintenant »', () => {
       {
         walk: WALK,
         departures: [
-          dep('m14', -5, { destination: 'Parti', leave_at: inMinutes(3) }),
-          dep('t3a', 10, { status: 'cancelled', destination: 'Supprimé', leave_at: inMinutes(3) }),
-          dep('t3a', 11, { running: false, destination: 'Sans montée', leave_at: inMinutes(4) }),
-          dep('m14', 15, { destination: 'Olympiades', leave_at: inMinutes(7) }),
+          dep('m14', -5, { destination: 'Parti', leave_at: leaveAt(3) }),
+          dep('t3a', 10, { status: 'cancelled', destination: 'Supprimé', leave_at: leaveAt(3) }),
+          dep('t3a', 11, { running: false, destination: 'Sans montée', leave_at: leaveAt(4) }),
+          dep('m14', 15, { destination: 'Olympiades', leave_at: leaveAt(7) }),
         ],
       },
       { count: 4 }
@@ -121,14 +128,14 @@ describe('carte « Partir maintenant »', () => {
       expect(text(el)).not.toContain(`${gone} `);
   });
 
-  it('alerte au seuil walk.warn_before, doublée d’un texte lu', async () => {
+  it('alerte au seuil walk.warn_before', async () => {
     const calm = await at(4, { ...WALK, warn_before: 3 });
     expect(visible(calm)).toBe('Partir dans 4 min');
     expect($(calm, '.target.urgent')).toBeNull();
     const urgent = await at(3, { ...WALK, warn_before: 3 });
     expect(visible(urgent)).toBe('Partir dans 3 min');
     expect($(urgent, '.target.urgent')).not.toBeNull();
-    expect($(urgent, '.count .sr-only')?.textContent).toBe(', il est temps de partir');
+    expect($(urgent, '.lv-alert')?.textContent?.trim()).toBe('Il est temps de partir');
     // Sans warn_before publié : 5 min.
     const { warn_before: _w, ...noWarn } = WALK;
     expect($(await at(5, noWarn), '.target.urgent')).not.toBeNull();
@@ -157,17 +164,17 @@ describe('carte « Partir maintenant »', () => {
   });
 
   it('heure conseillée sans marche publiée, ou marche sans distance', async () => {
-    const el = await mount({ departures: [dep('m14', 12, { leave_at: inMinutes(4) })] });
+    const el = await mount({ departures: [dep('m14', 12, { leave_at: leaveAt(4) })] });
     expect(visible(el)).toBe('Partir dans 4 min');
     expect($(el, '.lv-walk')).toBeNull();
     const short = await mount({
       walk: { minutes: 8 },
-      departures: [dep('m14', 12, { leave_at: inMinutes(4) })],
+      departures: [dep('m14', 12, { leave_at: leaveAt(4) })],
     });
     expect($(short, '.lv-walk')?.textContent?.trim()).toBe('8 min à pied');
     const distance = await mount({
       walk: { distance_m: 580 },
-      departures: [dep('m14', 12, { leave_at: inMinutes(4) })],
+      departures: [dep('m14', 12, { leave_at: leaveAt(4) })],
     });
     expect($(distance, '.lv-walk')).toBeNull();
     expect(visible(distance)).toBe('Partir dans 4 min');
@@ -265,7 +272,7 @@ describe('carte « Partir maintenant »', () => {
     // Les heures conseillées publiées servent encore.
     const leave = await mount({
       walk: { minutes: null, distance_m: null },
-      departures: [dep('m14', 12, { leave_at: inMinutes(4) })],
+      departures: [dep('m14', 12, { leave_at: leaveAt(4) })],
     });
     expect(visible(leave)).toBe('Partir dans 4 min');
     expect(text(leave)).toContain('Temps de marche indisponible');
@@ -340,6 +347,128 @@ describe('carte « Partir maintenant »', () => {
   it('reachable : heure illisible ou absente', () => {
     expect(reachable(parseDeparture({ leave_at: 'pas une date' }), NOW)).toBe(false);
     expect(reachable(parseDeparture({}), NOW)).toBe(false);
-    expect(reachable(parseDeparture({ leave_at: inMinutes(2) }), NOW)).toBe(true);
+    expect(reachable(parseDeparture({ leave_at: leaveAt(2) }), NOW)).toBe(true);
+  });
+});
+
+/** Une carte au seuil d'alerte de 3 min, dont l'heure conseillée est à `ms` de NOW. */
+const leaveInMs = (ms: number) =>
+  mount({
+    walk: { ...WALK, warn_before: 3 },
+    departures: [dep('m14', 12, { leave_at: new Date(NOW + ms).toISOString() })],
+  });
+
+describe('« Partir maintenant » : arrondi vers le haut', () => {
+  it('« Partez maintenant » seulement à l’heure conseillée, comme l’intégration', async () => {
+    const soon = await mount({
+      walk: WALK,
+      departures: [dep('m14', 8, { leave_at: new Date(NOW + 30_000).toISOString() })],
+    });
+    expect(visible(soon)).toBe('Partir dans 1 min');
+    expect($(soon, '.target.urgent')).not.toBeNull();
+    const due = await mount({
+      walk: WALK,
+      departures: [dep('m14', 8, { leave_at: new Date(NOW).toISOString() })],
+    });
+    expect(visible(due)).toBe('Partez maintenant');
+  });
+
+  it('l’alerte se compte en minutes arrondies vers le haut', async () => {
+    const calm = await leaveInMs(3 * 60_000 + 30_000);
+    expect(visible(calm)).toBe('Partir dans 4 min');
+    expect($(calm, '.target.urgent')).toBeNull();
+    const urgent = await leaveInMs(3 * 60_000);
+    expect(visible(urgent)).toBe('Partir dans 3 min');
+    expect($(urgent, '.target.urgent')).not.toBeNull();
+  });
+
+  it('passage cible non actualisé : compte à rebours, heure conseillée et passages suivants en style théorique, sans alerte', async () => {
+    const departures = [dep('m14', 11, { leave_at: leaveAt(3) }), ...DEPS.slice(1)];
+    const stale = await Promise.all(
+      [
+        { errors: ['STIF:StopPoint:Q:00000:: PrimError'] },
+        { ...SYNC_OFF, last_update: '2026-12-12T08:30:00+00:00' },
+      ].map((extra) => mount({ walk: WALK, departures, ...extra }))
+    );
+    for (const el of stale) {
+      expect(visible(el)).toBe('Partir dans 3 min');
+      expect($(el, '.count')?.classList.contains('theoretical')).toBe(true);
+      expect($(el, '.count .sr-only')?.textContent).toBe(', horaire non actualisé');
+      expect($(el, '.advised')?.classList.contains('theoretical')).toBe(true);
+      expect($$(el, '.following .at').map((e) => e.classList.contains('theoretical'))).toEqual([
+        true,
+        true,
+      ]);
+      expect($(el, '.target.stale')).not.toBeNull();
+      // Sous le seuil d'alerte, mais périmé : ni orange, ni pulsation, ni texte d'alerte.
+      expect($(el, '.target.urgent')).toBeNull();
+      expect($(el, '.lv-alert')).toBeNull();
+    }
+    // Relevé frais : le même passage est une alerte, en style temps réel.
+    const fresh = await mount({ walk: WALK, departures });
+    expect($(fresh, '.target.urgent')).not.toBeNull();
+    expect($(fresh, '.count')?.classList.contains('theoretical')).toBe(false);
+    expect($(fresh, '.advised')?.classList.contains('theoretical')).toBe(false);
+    expect($(fresh, '.following .at')?.classList.contains('theoretical')).toBe(false);
+  });
+
+  it('l’alerte est doublée d’un texte visible et d’une icône, sans dépendre de la couleur', async () => {
+    const urgent = await at(3, { ...WALK, warn_before: 3 });
+    expect($(urgent, '.lv-alert')?.textContent?.trim()).toBe('Il est temps de partir');
+    expect($(urgent, '.lv-alert ha-icon')?.getAttribute('icon')).toBe('mdi:alert-circle');
+    expect($(urgent, '.lv-alert ha-icon')?.getAttribute('aria-hidden')).toBe('true');
+    const calm = await at(4, { ...WALK, warn_before: 3 });
+    expect(visible(calm)).toBe('Partir dans 4 min');
+    expect($(calm, '.lv-alert')).toBeNull();
+    // Le texte ne pulse pas : seul le compte à rebours pulse, hors mouvement réduit.
+    expect(OWN_CSS).not.toMatch(/\.lv-alert[^{]*\{[^}]*animation/);
+  });
+
+  it('carte étroite : destination sur deux lignes, voie à la ligne, horaire jamais coupé', () => {
+    const start = OWN_CSS.indexOf('@container (max-width: 300px)');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const narrow = OWN_CSS.slice(start);
+    expect(narrow).toMatch(/\.dest \{[^}]*white-space: normal;[^}]*-webkit-line-clamp: 2;/);
+    expect(narrow).toMatch(/\.trip,\s*\.following li \{[^}]*flex-wrap: wrap;/);
+    expect(narrow).toMatch(/\.plat \{[^}]*flex-basis: 100%;/);
+    // L'horaire et l'heure de départ restent sur une ligne, à toute largeur.
+    expect(OWN_CSS).toMatch(
+      /\.trip \.tc,\s*\.following \.at \{[^}]*flex: none;[^}]*white-space: nowrap;/
+    );
+  });
+
+  it('pictogrammes des passages suivants réduits par leurs dimensions, pas par une transformation', () => {
+    expect(OWN_CSS).not.toContain('transform');
+    expect(OWN_CSS).toMatch(/\.following \.mp,\s*\.following \.lp \{[^}]*height: 22px;/);
+  });
+
+  it('getCardSize suit count, le titre, le bandeau de ligne et celui de synchronisation', async () => {
+    const el = document.createElement(TAG);
+    el.setConfig({ type: 'x', device_id: 'dev_chatelet' });
+    expect(el.getCardSize()).toBe(1 + 2 + Math.ceil(2 * 0.8));
+    el.setConfig({ type: 'x', device_id: 'dev_chatelet', count: 0, title: 'Maison' });
+    expect(el.getCardSize()).toBe(1 + 1 + 2);
+    const calm = await mount({ walk: WALK, departures: DEPS });
+    expect(calm.getCardSize()).toBe(1 + 2 + Math.ceil(2 * 0.8));
+    // Synchronisation désactivée et ligne perturbée : un bandeau chacun.
+    const busy = await mount({
+      ...SYNC_OFF,
+      walk: WALK,
+      last_update: '2026-12-12T08:30:00+00:00',
+      departures: DEPS,
+      messages: [msg(['m14'])],
+    });
+    expect($(busy, '.lstatus')).not.toBeNull();
+    expect($(busy, '.empty.sync-off')).not.toBeNull();
+    expect(busy.getCardSize()).toBe(1 + 2 + Math.ceil(2 * 0.8) + 2);
+    // Un seul passage suivant atteignable : une seule rangée comptée.
+    const one = await mount({ walk: WALK, departures: DEPS.slice(0, 2) }, { count: 4 });
+    expect(one.getCardSize()).toBe(1 + 2 + 1);
+  });
+
+  it('l’éditeur nomme count « Passages suivants affichés »', () => {
+    const form = IdfMobiliteLeaveCard.getConfigForm();
+    expect(form.computeLabel({ name: 'count' })).toBe('Passages suivants affichés');
+    expect(form.computeLabel({ name: 'theme' })).toBe('Style');
   });
 });

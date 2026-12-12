@@ -12,12 +12,15 @@ arrêts, sans doublon, triées métro, RER et train, tram, bus.
 | **Trafic perturbé** | Au moins un message de sévérité « perturbation » |
 | **Trafic interrompu** | Une perturbation dont l'effet est `NO_SERVICE`, ou de catégorie `interrupted` |
 | **Interruption partielle** | Interrompu, alors qu'un passage à venir de la ligne suivi en temps réel roule encore à l'un de vos arrêts (hors quai en échec) : l'interruption ne vise qu'un tronçon |
-| **État inconnu** | Les messages de la ligne n'ont pas pu être récupérés, et aucun n'est en cache : la carte ne conclut pas « Trafic normal » |
+| **État inconnu** | Les messages de la ligne n'ont pas pu être récupérés, et aucun n'est en cache ; l'intégration publie un état nul ; ou la synchronisation de ses arrêts est désactivée sans relevé depuis plus de 20 minutes : la carte ne conclut pas « Trafic normal » |
 
 Quand l'intégration publie elle-même l'état (`traffic_status`, contrat v1),
 c'est le sien qui s'affiche, sauf un « interrompu » qu'aucun message de la
 ligne n'interrompt au sens ci-dessus (une panne d'ascenseur, par exemple) :
 l'état est alors déduit des messages.
+
+Un message dont la fin de validité (`valid_until`) est passée ne compte plus
+et ne s'affiche plus, même avant que l'intégration le retire.
 
 Un clic sur une ligne qui a des messages les déplie : cinq au plus, puis
 « Afficher les N autres messages », qui devient « Afficher moins ». Une ligne sans message n'est pas un

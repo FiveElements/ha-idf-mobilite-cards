@@ -126,14 +126,14 @@ describe('carte info trafic réseau', () => {
   it('l’interruption l’emporte, et l’interruption partielle sur la perturbation', async () => {
     const cut = msg(['m14'], { id: 'coupure', effect: 'NO_SERVICE' });
     // À Châtelet, un métro 14 suivi en temps réel roule encore : partielle.
-    const h = (messagesB: unknown[]) =>
+    const h = (messagesB: unknown[], departures: unknown[] = [dep('m14', 3)]) =>
       makeHass([
         {
           entity_id: A,
           device: 'dev_chatelet',
           attributes: stopAttributes({
             lines: [LINES.m14],
-            departures: [dep('m14', 3)],
+            departures,
             messages: [cut],
           }),
         },
@@ -145,7 +145,9 @@ describe('carte info trafic réseau', () => {
       ]);
     const partial = await mountCard(TAG, {}, h([msg(['m14'])]));
     expect(states(partial)).toEqual(['Interruption partielle']);
-    const full = await mountCard(TAG, {}, h([cut]));
+    // Comme la carte trafic : un passage qui roule encore, d'où qu'il soit,
+    // rend l'interruption partielle ; sans lui, elle est totale.
+    const full = await mountCard(TAG, {}, h([cut], []));
     expect(states(full)).toEqual(['Trafic interrompu']);
     expect($(full, '.summary .st.stop')).not.toBeNull();
   });
@@ -258,7 +260,7 @@ describe('carte info trafic réseau', () => {
     ]);
   });
 
-  it('reconstruit les lignes depuis les départs, sans fusionner deux lignes inconnues', async () => {
+  it('reconstruit les lignes depuis les départs, et écarte celles sans identifiant comme la carte trafic', async () => {
     const attributes: Record<string, unknown> = stopAttributes({
       departures: [
         dep('m14', 3),
@@ -273,7 +275,7 @@ describe('carte info trafic réseau', () => {
     delete attributes.lines;
     const h = makeHass([{ entity_id: A, device: 'dev_chatelet', attributes }]);
     const el = await mountCard(TAG, {}, h);
-    expect(labels(el)).toEqual(['14', 'X1', 'X2']);
+    expect(labels(el)).toEqual(['14']);
   });
 
   it('dit quand aucun arrêt n’existe, et quand aucune ligne n’est connue', async () => {
@@ -400,5 +402,86 @@ describe('carte info trafic réseau', () => {
   it('un thème inconnu retombe sur l’écran en station', async () => {
     const el = await mountCard(TAG, { theme: 'neon' }, hass());
     expect($(el, 'ha-card')?.classList.contains('theme-dark')).toBe(true);
+  });
+
+  it('les rangées de chaque groupe forment une liste', async () => {
+    const el = await mountCard(TAG, {}, hass([msg(['t3a'])]));
+    expect(labels(el)).toEqual(['14', 'B', 'T3a', '1001']);
+    expect($$(el, 'ul.rows[role="list"]')).toHaveLength($$(el, '.mode-head').length);
+    expect($$(el, 'ul.rows[role="list"] > li > .tl')).toHaveLength(4);
+  });
+
+  it('titres sans saut de niveau : h3 sous le titre de la carte, h2 sans titre', async () => {
+    const strike = msg([], { id: 'greve', scope: 'network' });
+    const titled = await mountCard(TAG, {}, hass([strike]));
+    expect($(titled, 'h2.title')?.textContent).toBe('Info trafic');
+    expect($(titled, 'h3.net-head')).not.toBeNull();
+    const groups = $$(titled, 'h3.mode-head').map((h) => h.textContent);
+    expect(groups.length).toBeGreaterThan(0);
+    const bare = await mountCard(TAG, { title: '' }, hass([strike]));
+    expect($(bare, '.title')).toBeNull();
+    expect($$(bare, 'h3')).toHaveLength(0);
+    expect($(bare, 'h2.net-head')?.textContent).toBe('Sur tout le réseau');
+    expect($$(bare, 'h2.mode-head').map((h) => h.textContent)).toEqual(groups);
+  });
+
+  it('l’éditeur explique que le champ d’arrêts est facultatif', () => {
+    const form = IdfMobiliteNetworkCard.getConfigForm();
+    expect(form.computeHelper({ name: 'device_id' })).toBe(
+      "Vide : tous les arrêts de l'intégration."
+    );
+    expect(form.computeHelper({ name: 'title' })).toBeUndefined();
+  });
+});
+
+describe('carte réseau : même état que la carte trafic', () => {
+  const SYNC_OFF = {
+    polling: false,
+    interest: 'suspended',
+    interest_reason: 'sync_off',
+    sync_mode: 'off',
+  };
+  it('une ligne se juge sur les départs et messages de tous ses arrêts', async () => {
+    // Le 14 est interrompu d'après Gare de Lyon, mais un passage temps réel
+    // roule encore à Châtelet : interruption partielle, comme la carte trafic.
+    const h = makeHass([
+      {
+        entity_id: A,
+        device: 'dev_chatelet',
+        attributes: stopAttributes({ lines: [LINES.m14], departures: [dep('m14', 3)] }),
+      },
+      {
+        entity_id: B,
+        device: 'dev_gare_de_lyon',
+        attributes: stopAttributes({
+          stop_name: 'Gare de Lyon',
+          lines: [LINES.m14],
+          messages: [msg(['m14'], { effect: 'NO_SERVICE' })],
+        }),
+      },
+    ]);
+    const devices = { device_id: ['dev_chatelet', 'dev_gare_de_lyon'] };
+    const net = await mountCard(TAG, devices, h);
+    const traffic = await mountCard('idf-mobilite-traffic-card', devices, h);
+    expect(states(net)).toEqual(['Interruption partielle']);
+    expect(states(traffic)).toEqual(states(net));
+  });
+
+  it('un arrêt en pause sans relevé est compté comme non lu, jamais « Trafic normal »', async () => {
+    const h = makeHass([
+      {
+        entity_id: A,
+        device: 'dev_chatelet',
+        attributes: stopAttributes({ ...SYNC_OFF, last_update: null, lines: [LINES.t3a] }),
+      },
+      {
+        entity_id: B,
+        device: 'dev_gare_de_lyon',
+        attributes: stopAttributes({ stop_name: 'Gare de Lyon', lines: [LINES.rerB] }),
+      },
+    ]);
+    const el = await mountCard(TAG, {}, h);
+    expect(states(el)).toEqual(['Trafic normal', 'État inconnu']);
+    expect(summary(el)).toBe('1 ligne en état inconnu · 1 arrêt sans relevé récent');
   });
 });

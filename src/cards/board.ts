@@ -6,6 +6,7 @@ import {
   clampInt,
   paused,
   staleDeparture,
+  syncOff,
   upcoming,
   type BoardRow,
   type Layout,
@@ -24,7 +25,7 @@ import {
 import type { HomeAssistant } from '../core/ha-types';
 import { configuredDevices, configuredEntities, firstStopDevice } from '../core/resolve';
 import { isRunning, leaveLabel } from '../core/time';
-import { stopStatus } from '../core/traffic';
+import { currentMessages, stopStatus } from '../core/traffic';
 import type {
   Departure,
   IdfCardConfig,
@@ -32,6 +33,7 @@ import type {
   RenderCtx,
   StopData,
   StopView,
+  TrafficMessage,
 } from '../core/types';
 import {
   leaveChip,
@@ -71,13 +73,13 @@ export const BOARD_DEFAULTS = {
 } as const satisfies Partial<BoardConfig>;
 
 /** Les lignes touchées par des messages, dans l'ordre des messages, sans doublon. */
-function affectedLines(data: StopData): LineInfo[] {
+function affectedLines(data: StopData, messages: readonly TrafficMessage[]): LineInfo[] {
   const known = new Map<string, LineInfo>();
   for (const l of [...data.lines, ...data.departures]) {
     if (l.line_id && !known.has(l.line_id)) known.set(l.line_id, l);
   }
   const out = new Map<string, LineInfo>();
-  for (const m of data.messages) {
+  for (const m of messages) {
     for (const id of m.lines) {
       const line = known.get(id);
       if (line && !out.has(id)) out.set(id, line);
@@ -274,7 +276,11 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
     // Même règle que la résolution : les appareils, s'il y en a, priment.
     const stops = configuredDevices(config).length || configuredEntities(config).length;
     const rows = clampInt(config.max_departures, 1, 30, BOARD_DEFAULTS.max_departures);
-    return Math.min(40, 1 + Math.max(1, stops) * (1 + Math.ceil(rows * 0.8)));
+    // Le bandeau unique « Synchronisation désactivée » (`syncNotice`), connu
+    // seulement avec `hass`.
+    const hass = this.hass;
+    const banner = hass ? this.resolve(hass, config).some((s) => s.data && syncOff(s.data)) : false;
+    return Math.min(40, 1 + (banner ? 1 : 0) + Math.max(1, stops) * (1 + Math.ceil(rows * 0.8)));
   }
 
   /** Sous six colonnes, la destination n'a plus de place à côté de deux horaires. */
@@ -381,20 +387,21 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
   /**
    * Le bandeau des messages : son libellé nomme les lignes touchées (un
    * compte de messages bruts ne dit rien à l'usager, et montait à plusieurs
-   * centaines), et la liste dépliée s'arrête à quelques messages.
+   * centaines), et la liste dépliée s'arrête à quelques messages. Les
+   * messages expirés à l'heure du rendu ne comptent ni ne s'affichent.
    */
   private banner(
     ctx: RenderCtx<BoardConfig>,
     key: string,
     data: StopData
   ): TemplateResult | typeof nothing {
-    const messages = data.messages;
+    const messages = currentMessages(data.messages, ctx.now);
     if (messages.length === 0) return nothing;
     const open = ctx.isOpen(key);
     // Avec l'heure : une interruption que dément un passage temps réel est
     // partielle, comme sur la tuile et la carte trafic.
     const status = stopStatus(data, ctx.now);
-    const lines = affectedLines(data);
+    const lines = affectedLines(data, messages);
     const kind = status.key === 'stop' || status.key === 'warn' ? status.key : 'info';
     const label = lines.length
       ? html`<span>${t(`board.banner_${kind}`)}</span>

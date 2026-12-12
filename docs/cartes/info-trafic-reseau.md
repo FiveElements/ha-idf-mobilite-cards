@@ -15,27 +15,30 @@ Sans `device_id` (ni `entity` / `entities`), la carte suit **tous les
 arrêts** de l'intégration : elle cherche dans le registre de Home Assistant
 chaque capteur « Prochain départ » d'Île-de-France Mobilités. Un arrêt ajouté
 à l'intégration y apparaît de lui-même. Avec `device_id`, elle ne suit que
-ces arrêts.
+ces arrêts. Dans l'éditeur visuel, le champ des arrêts peut rester vide.
 
 ## Ce qui s'affiche
 
 - **Un résumé** en tête : *Trafic normal sur les 6 lignes suivies*, ou
-  *2 lignes perturbées* ; il dit aussi *1 ligne en état inconnu* et
-  *1 arrêt sans données : ses lignes ne sont pas comptées*.
+  *2 lignes perturbées* ; il dit aussi *1 ligne en état inconnu*,
+  *1 arrêt sans données : ses lignes ne sont pas comptées* et *1 arrêt sans
+  relevé récent* (synchronisation désactivée, sans relevé depuis plus de
+  20 minutes).
 - **Sur tout le réseau** : les messages de portée réseau (contrat v1,
   `scope`), une seule fois même s'ils sont publiés pour plusieurs arrêts.
 - **Les lignes**, par mode puis par indice (« 2 » avant « 10 »). Une ligne
-  desservie par plusieurs arrêts n'apparaît qu'une fois, avec l'état **le
-  plus grave** relevé à l'un d'eux ; à gravité égale, « Interruption
-  partielle » l'emporte sur « Trafic perturbé ». Un clic sur une ligne qui a
+  desservie par plusieurs arrêts n'apparaît qu'une fois, avec l'état calculé
+  sur les messages et les passages de **tous** ces arrêts : le même que sur
+  la carte [État du trafic](etat-du-trafic.md). Un clic sur une ligne qui a
   des messages les déplie, sans doublon entre arrêts.
 
 Les états sont ceux de la carte [État du trafic](etat-du-trafic.md#les-etats) :
 *Trafic normal*, *Information*, *Trafic perturbé*, *Interruption partielle*,
 *Trafic interrompu*, *État inconnu*.
 
-Les lignes sont reconnues par leur identifiant, sinon par leur référence :
-deux lignes inconnues du référentiel ne fusionnent pas.
+Les lignes sont reconnues par leur identifiant : une ligne inconnue du
+référentiel (sans identifiant) n'est pas listée, comme sur la carte État du
+trafic.
 
 ## Arrêt introuvable ou indisponible
 

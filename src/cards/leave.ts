@@ -2,7 +2,16 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../localize';
 import { baseStyles } from '../core/ui/styles';
 import { IdfBaseCard, type GridOptions } from '../core/base-card';
-import { clampInt, paused, staleDeparture, upcoming } from '../core/departures';
+import {
+  clampInt,
+  paused,
+  pollingSuspended,
+  showsStale,
+  staleDeparture,
+  syncOff,
+  trafficUnverified,
+  upcoming,
+} from '../core/departures';
 import {
   configForm,
   deviceField,
@@ -16,7 +25,7 @@ import type { HomeAssistant } from '../core/ha-types';
 import { configuredDevices, firstStopDevice } from '../core/resolve';
 import { formatClock, isRunning, leaveLabel } from '../core/time';
 import { lineStatus } from '../core/traffic';
-import type { Departure, IdfCardConfig, RenderCtx, WalkInfo } from '../core/types';
+import type { Departure, IdfCardConfig, RenderCtx, StopData, WalkInfo } from '../core/types';
 import { notice, picto, srOnly, timeCell } from '../core/ui/parts';
 
 export const TAG = 'idf-mobilite-leave-card';
@@ -41,6 +50,29 @@ export function reachable(dep: Departure, now: number): dep is Departure & { lea
   if (dep.leave_at === null) return false;
   const at = new Date(dep.leave_at).getTime();
   return at >= now - (now % 60_000);
+}
+
+/**
+ * Les passages qu'on peut encore attraper à pied : qui roulent, pas
+ * dépassés, et dont l'heure de départ conseillée n'est pas passée.
+ */
+function catchable(data: StopData, now: number): (Departure & { leave_at: string })[] {
+  return upcoming(data.departures, now).filter(
+    (d): d is Departure & { leave_at: string } => isRunning(d) && reachable(d, now)
+  );
+}
+
+/** L'état du trafic de la ligne du passage visé. */
+function targetStatus(data: StopData, target: Departure, now: number) {
+  const line = data.lines.find((l) => l.line_id !== '' && l.line_id === target.line_id) ?? target;
+  return lineStatus(
+    line,
+    data.messages,
+    data.departures,
+    data.errors,
+    now,
+    trafficUnverified(data, now)
+  );
 }
 
 /** « 8 min à pied (580 m) », « 8 min à pied », ou vide sans les minutes. */
@@ -107,9 +139,34 @@ export class IdfMobiliteLeaveCard extends IdfBaseCard<LeaveConfig> {
           animation: pulse 1.2s ease-in-out 4;
         }
       }
+      /*
+       * L alerte ne tient pas à la seule couleur : une icône et un texte
+       * visibles, fixes, lisibles même quand les animations sont réduites.
+       */
+      .lv-alert {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 2px;
+        font-weight: 800;
+      }
+      .lv-alert ha-icon {
+        --mdc-icon-size: 20px;
+        color: var(--idf-warn);
+      }
       .advised {
         font-weight: 700;
         margin-top: 2px;
+      }
+      /*
+       * Relevé non actualisé : comme un horaire théorique du tableau, en
+       * couleur du texte et en italique, sans opacité (le contraste tient).
+       */
+      .count.theoretical,
+      .advised.theoretical,
+      .following .at.theoretical {
+        color: var(--idf-fg);
+        font-style: italic;
       }
       .trip,
       .following li {
@@ -154,23 +211,67 @@ export class IdfMobiliteLeaveCard extends IdfBaseCard<LeaveConfig> {
         padding: 6px 0;
         border-top: 1px solid var(--idf-line);
       }
-      .following .picto {
-        transform: scale(0.85);
-        transform-origin: left center;
+      /* Plus petits par leurs dimensions : une mise à l échelle laissait leur place d origine. */
+      .following .mp,
+      .following .lp {
+        height: 22px;
+        min-width: 22px;
+        font-size: 13px;
+      }
+      .following .mp.rer {
+        font-size: 9px;
+      }
+      .following .mp.icon ha-icon {
+        --mdc-icon-size: 16px;
+      }
+      .following .lp.metro:not(.long) {
+        width: 22px;
+      }
+      .following .lp.bus {
+        min-width: 34px;
+      }
+      .following .lp.tram {
+        border-top-width: 3px;
+        border-bottom-width: 3px;
       }
       .following .at {
         font-weight: 700;
+      }
+      .trip .tc,
+      .following .at {
+        flex: none;
         white-space: nowrap;
       }
       .lv .empty {
         border: 0;
         padding: 6px 0;
       }
+      /*
+       * Carte étroite (une colonne de téléphone, ou moins) : la destination
+       * passe sur deux lignes, la voie sur sa propre ligne, l horaire reste entier.
+       */
+      @container (max-width: 300px) {
+        .trip,
+        .following li {
+          flex-wrap: wrap;
+          gap: 4px 8px;
+        }
+        .dest {
+          white-space: normal;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+        }
+        .plat {
+          order: 1;
+          flex-basis: 100%;
+        }
+      }
     `,
   ];
 
   static getConfigForm(): ConfigForm {
-    return configForm(
+    const form = configForm(
       [
         deviceField(false),
         textField('title'),
@@ -182,6 +283,13 @@ export class IdfMobiliteLeaveCard extends IdfBaseCard<LeaveConfig> {
         if (Array.isArray(config.device_id)) throw new Error(t('leave_card.device_list'));
       }
     );
+    // « Passages affichés » est le libellé de la tuile : ici, ce sont les
+    // passages qui suivent le départ visé.
+    return {
+      ...form,
+      computeLabel: (s) =>
+        s.name === 'count' ? t('editor.count_following') : form.computeLabel(s),
+    };
   }
 
   /** Une liste d'appareils est ramenée à son premier élément : la carte ne suit qu'un arrêt. */
@@ -199,6 +307,32 @@ export class IdfMobiliteLeaveCard extends IdfBaseCard<LeaveConfig> {
 
   protected defaults(): Partial<LeaveConfig> {
     return { ...LEAVE_DEFAULTS };
+  }
+
+  /**
+   * En unités de 50 px : le nom de l'arrêt, le titre s'il y en a un, le
+   * départ visé (deux), les passages suivants, et un par bandeau
+   * (synchronisation, état de l'arrêt, état de la ligne). Calculé depuis
+   * `hass` et la configuration, sans état écrit pendant le rendu.
+   */
+  override getCardSize(): number {
+    const config = this.config;
+    if (!config) return 3;
+    const title = typeof config.title === 'string' && config.title !== '' ? 1 : 0;
+    let following = clampInt(config.count, 0, 4, LEAVE_DEFAULTS.count);
+    let banners = 0;
+    const data = this.hass ? this.resolve(this.hass, config)[0]?.data : undefined;
+    if (data) {
+      const now = Date.now();
+      const deps = catchable(data, now);
+      following = Math.min(following, Math.max(0, deps.length - 1));
+      const target = deps[0];
+      banners =
+        (syncOff(data) ? 1 : 0) +
+        (pollingSuspended(data, now) || showsStale(data, now) ? 1 : 0) +
+        (target && targetStatus(data, target, now).key !== 'ok' ? 1 : 0);
+    }
+    return 1 + title + 2 + Math.ceil(following * 0.8) + banners;
   }
 
   override getGridOptions(): GridOptions {
@@ -241,33 +375,41 @@ export class IdfMobiliteLeaveCard extends IdfBaseCard<LeaveConfig> {
       const missing = walkUnknown ? walkNote : notice(t('leave_card.no_walk'));
       return html`<div class="lv">${head}${notices}${missing}</div>`;
     }
-    // Les passages qu'on peut encore attraper à pied : qui roulent, pas
-    // dépassés, et dont l'heure de départ conseillée n'est pas passée.
-    const deps = upcoming(data.departures, ctx.now).filter(
-      (d): d is Departure & { leave_at: string } => isRunning(d) && reachable(d, ctx.now)
-    );
+    const deps = catchable(data, ctx.now);
     const target = deps[0];
     if (!target) {
       return html`<div class="lv">
         ${head}${notices}${walkNote}${paused(data, ctx.now) ? nothing : notice(t('leave_card.none'))}
       </div>`;
     }
-    // Décompté dans le navigateur, minutes arrondies vers le bas comme la
-    // tuile : partir un peu tôt plutôt que trop tard.
+    // Décompté dans le navigateur, minutes arrondies vers le haut comme
+    // l'intégration (walk.py) et la tuile : « Partez maintenant » une fois
+    // l'heure conseillée atteinte, l'alerte dès ceil(minutes) <= warn_before.
     const leave = leaveLabel(target, ctx.now);
     const n = leave?.kind === 'in' ? leave.minutes : 0;
-    const urgent = n <= (data.walk?.warn_before ?? WARN_BEFORE);
-    const line = data.lines.find((l) => l.line_id !== '' && l.line_id === target.line_id) ?? target;
-    const status = lineStatus(line, data.messages, data.departures, data.errors, ctx.now);
     const stale = staleDeparture(data, ctx.now);
+    // Un horaire non actualisé (même règle que `timeCell`) n'est pas une
+    // alerte : le passage a pu changer depuis le dernier relevé.
+    const old = stale(target);
+    const urgent = !old && n <= (data.walk?.warn_before ?? WARN_BEFORE);
+    const status = targetStatus(data, target, ctx.now);
+    const staleHint = srOnly(`, ${t('common.stale_time')}`);
     const following = deps.slice(1, 1 + clampInt(ctx.config.count, 0, 4, LEAVE_DEFAULTS.count));
     return html`<div class="lv">
       ${head}${notices}${walkNote}
-      <div class="target ${urgent ? 'urgent' : ''}">
-        <div class="count">
-          ${n > 0 ? t('leave.in', { n }) : t('leave.now')}${urgent ? srOnly(`, ${t('leave_card.alert')}`) : nothing}
+      <div class="target ${urgent ? 'urgent' : ''} ${old ? 'stale' : ''}">
+        <div class="count ${old ? 'theoretical' : ''}">
+          ${n > 0 ? t('leave.in', { n }) : t('leave.now')}${old ? staleHint : nothing}
         </div>
-        <div class="advised">
+        ${
+          urgent
+            ? html`<div class="lv-alert">
+                <ha-icon icon="mdi:alert-circle" aria-hidden="true"></ha-icon
+                ><span>${t('leave_card.alert')}</span>
+              </div>`
+            : nothing
+        }
+        <div class="advised ${old ? 'theoretical' : ''}">
           ${t('leave_card.advised', { time: formatClock(target.leave_at, ctx.timeZone) })}
         </div>
         <div class="trip">
@@ -292,8 +434,10 @@ export class IdfMobiliteLeaveCard extends IdfBaseCard<LeaveConfig> {
                 (d) =>
                   html`<li>
                     ${picto(d)}<span class="dest">${d.destination}</span
-                    ><span class="at"
-                      >${t('leave_card.row', { time: formatClock(d.leave_at, ctx.timeZone) })}</span
+                    ><span class="at ${stale(d) ? 'theoretical' : ''}"
+                      >${t('leave_card.row', { time: formatClock(d.leave_at, ctx.timeZone) })}${
+                        stale(d) ? staleHint : nothing
+                      }</span
                     >
                   </li>`
               )}

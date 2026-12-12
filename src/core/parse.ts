@@ -64,8 +64,18 @@ const TRAFFIC_KEYS: Record<string, TrafficKey> = {
   interrupted: 'stop',
 };
 
+/**
+ * Publié nul (intégration v0.5.4) : l'intégration ne connaît pas l'état, et
+ * le dit. Ce n'est pas une clé absente, qui garde son sens v0.1 (déduire des
+ * messages). `unknown`, notre clé, est admise pour qu'une ligne reconstruite
+ * depuis un départ déjà relu (`parseLine({ ...d })`) la garde.
+ */
 const trafficKey = (v: unknown): TrafficKey | undefined =>
-  typeof v === 'string' && Object.hasOwn(TRAFFIC_KEYS, v) ? TRAFFIC_KEYS[v] : undefined;
+  v === null || v === 'unknown'
+    ? 'unknown'
+    : typeof v === 'string' && Object.hasOwn(TRAFFIC_KEYS, v)
+      ? TRAFFIC_KEYS[v]
+      : undefined;
 
 function parseWalk(v: unknown): WalkInfo | null {
   if (!isRecord(v)) return null;
@@ -158,6 +168,7 @@ export function parseStop(entity: HassEntity): StopData {
     contractVersion: intOrNull(a.contract_version),
     ...(traffic ? { trafficStatus: traffic } : {}),
     polling: a.polling !== false,
+    ...(typeof a.system_polling === 'boolean' ? { systemPolling: a.system_polling } : {}),
     walk: parseWalk(a.walk),
     ...withCollect(parseCollect(a)),
   };

@@ -3,6 +3,7 @@ import {
   configuredDevices,
   configuredEntities,
   firstStopDevice,
+  resolveApi,
   resolveStops,
   stopEntityOfDevice,
 } from '../src/core/resolve';
@@ -240,5 +241,35 @@ describe('identifiant explicite d’un autre capteur', () => {
     ).toEqual(['unavailable', 'unavailable']);
     // Le registre dit que c'est bien le capteur : il existe, sans état exploitable.
     expect(resolveStops(h, { type: 'x', entity: A })[0]?.status).toBe('unavailable');
+  });
+});
+
+describe('resolveApi : configuration YAML par entities', () => {
+  const QUOTA = 'sensor.api_prim_demo_quota_restant_departs';
+  const apiHass = () =>
+    makeHass([
+      { entity_id: A, device: 'dev_chatelet', attributes: stopAttributes() },
+      { entity_id: B, device: 'dev_fantome', attributes: stopAttributes() },
+      { entity_id: QUOTA, device: 'dev_api', translation_key: 'quota_stop_monitoring' },
+    ]);
+
+  it("retrouve l'appareil API par le capteur, sans device_id", () => {
+    // Un identifiant hors du registre est ignoré ; le capteur connu suffit.
+    const api = resolveApi(apiHass(), {
+      type: 'custom:idf-mobilite-collect-card',
+      entities: ['sensor.arret_demo_inconnu', A],
+    });
+    expect(api?.deviceId).toBe('dev_api');
+    expect(api?.quotas).toEqual([{ api: 'stop_monitoring', entityId: QUOTA }]);
+  });
+
+  it("rien si l'appareil de l'arrêt ou de l'API manque au registre des appareils", () => {
+    const config = { type: 'custom:idf-mobilite-collect-card', entities: [A] };
+    const h = apiHass();
+    expect(resolveApi(h, config)?.deviceId).toBe('dev_api');
+    // L'appareil du capteur B n'est pas au registre des appareils.
+    expect(resolveApi(h, { ...config, entities: [B] })).toBeUndefined();
+    const { dev_api: _api, ...devices } = h.devices;
+    expect(resolveApi({ ...h, devices }, config)).toBeUndefined();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseStyles } from '../src/core/ui/styles';
+import { IdfMobiliteCollectCard } from '../src/cards/collect';
 import { IdfMobiliteLeaveCard } from '../src/cards/leave';
 
 /**
@@ -9,9 +10,24 @@ import { IdfMobiliteLeaveCard } from '../src/cards/leave';
  */
 const CSS = baseStyles.cssText;
 
-/** Le bloc de règles d'un sélecteur exact. */
+/** Les styles propres à une carte, sans le socle qu'elle reprend. */
+const ownCss = (styles: unknown): string =>
+  [styles]
+    .flat()
+    .filter((s) => s !== baseStyles)
+    .map((s) => (s && typeof s === 'object' && 'cssText' in s ? String(s.cssText) : ''))
+    .join('');
+
+/** Le sélecteur, échappé pour une expression régulière. */
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Le bloc de règles d'un sélecteur exact, en début de ligne : `.st {` ne
+ * doit pas trouver `.tl .st {`.
+ */
 const block = (selector: string): string => {
-  const at = CSS.indexOf(`${selector} {`);
+  const m = new RegExp(`^[ \\t]*(?=${escapeRe(selector)} \\{)`, 'm').exec(CSS);
+  const at = m ? m.index + m[0].length : -1;
   expect(at, selector).toBeGreaterThanOrEqual(0);
   return CSS.slice(at, CSS.indexOf('}', at));
 };
@@ -99,23 +115,48 @@ describe('contrastes des thèmes', () => {
     expect(own.indexOf('animation')).toBeGreaterThan(motion);
   });
 
-  it('collecte : jauge et pastilles de niveau font 3:1 sur le fond de la carte', () => {
+  it('collecte : jauge verte ou rouge, contour et pastilles de niveau à 3:1 sur le fond', () => {
     const base = block('ha-card');
     const colour = (theme: string, name: string): Rgb =>
       rgb(prop(theme, name) ?? prop(base, name) ?? '#000000');
-    // La jauge (vert, rouge en alerte) et les pastilles chaud, tiède, froid.
-    const NAMES = ['--idf-ok', '--idf-stop', '--idf-warn', '--idf-info'];
+    // Le remplissage de la jauge (vert, rouge en alerte), son contour et les
+    // pastilles de niveau (bleu information, gris pour la pause).
+    const NAMES = ['--idf-ok', '--idf-stop', '--idf-info'];
     for (const theme of [dark, light]) {
       const bg = rgb(prop(theme, '--idf-bg') ?? '#000000');
-      for (const name of NAMES)
+      for (const name of [...NAMES, '--idf-muted'])
         expect(ratio(colour(theme, name), bg), name).toBeGreaterThanOrEqual(3);
     }
-    // Thème ha : sur la carte claire et la carte sombre par défaut.
+    // Thème ha : sur la carte claire et la carte sombre par défaut ; le gris
+    // est --secondary-text-color, vérifié plus haut à 4,5:1.
     for (const bg of ['#ffffff', '#1c1c1c']) {
       for (const name of NAMES) {
         expect(ratio(colour(ha, name), rgb(bg)), `${name} sur ${bg}`).toBeGreaterThanOrEqual(3);
       }
     }
+  });
+
+  it('collecte : la piste de la jauge a un contour visible', () => {
+    const own = ownCss(IdfMobiliteCollectCard.styles);
+    expect(own).toMatch(/\.gauge \{[^}]*border: 1px solid var\(--idf-muted\);/);
+  });
+
+  it('collecte : les niveaux sont une échelle neutre, sans couleur d’alerte', () => {
+    const own = ownCss(IdfMobiliteCollectCard.styles);
+    const rules = own.match(/\.lvl[^{]*\{[^}]*\}/g) ?? [];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) expect(rule).not.toMatch(/--idf-(stop|warn|ok|status)/);
+    // Plein, à moitié plein, vide : la même teinte d'information.
+    expect(own).toMatch(/\.lvl\.hot \.dot \{\s*background: var\(--idf-info\);/);
+    expect(own).toMatch(
+      /\.lvl\.warm \.dot \{\s*background: linear-gradient\(to top, var\(--idf-info\) 50%, transparent 50%\);/
+    );
+    expect(own).toMatch(
+      /\.lvl\.hot \.dot,\s*\.lvl\.warm \.dot,\s*\.lvl\.cold \.dot \{\s*border-color: var\(--idf-info\);/
+    );
+    expect(own).toMatch(
+      /\.lvl \.dot \{[^}]*border: 2px solid var\(--idf-muted\);[^}]*background: transparent;/
+    );
   });
 
   it('synchronisation désactivée : bandeau neutre, pastille bleue à 3:1 dans les trois thèmes', () => {

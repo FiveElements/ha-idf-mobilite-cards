@@ -11,7 +11,7 @@ import { t } from '../localize';
 import { pollingSuspended, showsStale, syncOff } from './departures';
 import type { HomeAssistant } from './ha-types';
 import { resolveStops } from './resolve';
-import { formatClock, resolveTimeZone } from './time';
+import { formatClock, otherDay, resolveTimeZone } from './time';
 import { stopStatus } from './traffic';
 import {
   THEMES,
@@ -44,7 +44,7 @@ export interface GridOptions {
 }
 
 /**
- * Le socle des trois cartes.
+ * Le socle des cartes.
  *
  * Une carte dérive de cette classe et ne fournit que ses options par défaut,
  * son titre par défaut et `renderBody`. Le socle se charge du reste :
@@ -87,7 +87,14 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
   protected noStopText(): string {
     return t('common.no_stop');
   }
-  /** Le contenu de la carte. Appelé seulement s'il y a au moins un arrêt configuré. */
+  /** Vrai si la carte a quelque chose à montrer sans arrêt ; faux par défaut. */
+  protected rendersWithoutStop(_config: C): boolean {
+    return false;
+  }
+  /**
+   * Le contenu de la carte. Appelé seulement s'il y a au moins un arrêt
+   * configuré, sauf si `rendersWithoutStop` le permet.
+   */
   protected abstract renderBody(ctx: RenderCtx<C>): TemplateResult;
 
   private readonly onVisibilityChange = (): void => {
@@ -191,9 +198,14 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
     if (pollingSuspended(data, ctx.now)) out.push(notice(t('common.polling_off'), 'state'));
     else if (showsStale(data, ctx.now)) {
       const time = updateClock(data.lastUpdate, ctx.timeZone);
-      out.push(
-        notice(time ? t('common.stale', { time }) : t('common.stale_no_time'), 'state stale')
-      );
+      // Un relevé d'un autre jour porte sa date : « 18:00 » seul passerait pour aujourd'hui.
+      const day = time && data.lastUpdate ? otherDay(data.lastUpdate, ctx.now, ctx.timeZone) : '';
+      const text = !time
+        ? t('common.stale_no_time')
+        : day
+          ? t('common.stale_day', { day, time })
+          : t('common.stale', { time });
+      out.push(notice(text, 'state stale'));
     }
     return out;
   }
@@ -201,8 +213,8 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
   /**
    * Le bandeau neutre « Synchronisation désactivée », une seule fois par
    * carte quel que soit le nombre d'arrêts en pause (`sync_mode: off`), avec
-   * l'heure du plus ancien relevé de ces arrêts si elle est connue. Vide si
-   * aucun arrêt n'est en pause.
+   * l'heure du plus ancien relevé de ces arrêts si elle est connue (et son
+   * jour si ce n'est pas aujourd'hui). Vide si aucun arrêt n'est en pause.
    */
   protected syncNotice(ctx: RenderCtx<C>): TemplateResult[] {
     const off = ctx.stops.flatMap((s) => (s.data && syncOff(s.data) ? [s.data] : []));
@@ -210,10 +222,15 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
     const times = off
       .map((d) => (d.lastUpdate ? new Date(d.lastUpdate).getTime() : Number.NaN))
       .filter(Number.isFinite);
-    const time = times.length ? formatClock(Math.min(...times), ctx.timeZone) : '';
-    return [
-      notice(time ? t('common.sync_off_time', { time }) : t('common.sync_off'), 'state sync-off'),
-    ];
+    const oldest = Math.min(...times);
+    const time = times.length ? formatClock(oldest, ctx.timeZone) : '';
+    const day = time ? otherDay(oldest, ctx.now, ctx.timeZone) : '';
+    const text = !time
+      ? t('common.sync_off')
+      : day
+        ? t('common.sync_off_day', { day, time })
+        : t('common.sync_off_time', { time });
+    return [notice(text, 'state sync-off')];
   }
 
   /**
@@ -263,7 +280,7 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
       }
       live = this.announcement(stops, loading, now);
       body =
-        stops.length === 0
+        stops.length === 0 && !this.rendersWithoutStop(config)
           ? notice(this.noStopText())
           : this.renderBody({
               hass,

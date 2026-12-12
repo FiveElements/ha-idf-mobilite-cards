@@ -46,13 +46,15 @@ count: 2
   ni non desservi), dont l'heure de départ conseillée n'est pas passée.
   « Partez maintenant » s'affiche pendant toute la minute de l'heure
   conseillée, puis la carte passe au passage suivant. Le décompte se fait
-  dans le navigateur, sans requête, en minutes arrondies vers le bas :
-  mieux vaut partir un peu tôt.
+  dans le navigateur, sans requête, en minutes arrondies vers le haut, comme
+  l'intégration : 30 s avant l'heure conseillée, la carte dit « Partir dans
+  1 min », et « Partez maintenant » une fois l'heure atteinte.
 - **L'alerte** : quand il reste au plus le délai d'« Avertissement » réglé
   dans l'intégration (`walk.warn_before`, 5 min s'il n'est pas publié), le
-  compte à rebours passe en orange avec une bordure, et un lecteur d'écran
-  lit « il est temps de partir ». Il pulse quatre fois, sauf si le système
-  demande de réduire les animations.
+  compte à rebours passe en orange avec une bordure, et *Il est temps de
+  partir* s'affiche dessous avec une icône d'alerte : l'alerte ne tient pas
+  à la seule couleur. Le compte à rebours pulse quatre fois, sauf si le
+  système demande de réduire les animations ; le texte, lui, reste fixe.
 - **La marche** : « 8 min à pied (580 m) » à côté du nom de l'arrêt.
 - **L'état du trafic** de la ligne du départ visé, s'il n'est pas normal.
 - **Les passages suivants** atteignables, avec leur heure de départ :
@@ -62,6 +64,14 @@ count: 2
 
 Une interrogation suspendue, une synchronisation désactivée ou des horaires
 non actualisés sont signalés comme sur le [tableau des départs](tableau-des-departs.md#donnees-non-actualisees).
+Quand l'horaire du départ visé n'est plus actualisé (quai en échec, ou
+dernier relevé de plus de 20 min, synchronisation désactivée comprise), le
+compte à rebours, l'heure conseillée et les passages suivants concernés
+s'écrivent en *italique*, comme un horaire théorique, et ne déclenchent
+jamais l'alerte : le passage a pu changer depuis.
+
+Sur une carte étroite (moins de 300 px), la destination passe sur deux
+lignes et la voie sur sa propre ligne ; l'horaire n'est jamais coupé.
 
 Un `device_id` en liste est ramené à son premier appareil ; l'éditeur
 visuel, qui ne propose qu'un appareil, passe alors en YAML avec un message.

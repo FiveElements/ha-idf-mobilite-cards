@@ -378,3 +378,55 @@ describe('carte état du trafic', () => {
     expect(el.getGridOptions()).toEqual({ columns: 12, min_columns: 4, rows: 'auto' });
   });
 });
+
+describe('carte état du trafic : relevés et messages expirés', () => {
+  const SYNC_OFF = {
+    polling: false,
+    interest: 'suspended',
+    interest_reason: 'sync_off',
+    sync_mode: 'off',
+  };
+  it('synchronisation désactivée sans relevé : pas de « Trafic normal » pour ses lignes', async () => {
+    const el = await mountCard(
+      'idf-mobilite-traffic-card',
+      { device_id: ['dev_chatelet'] },
+      makeHass([
+        {
+          entity_id: A,
+          device: 'dev_chatelet',
+          attributes: stopAttributes({
+            ...SYNC_OFF,
+            last_update: null,
+            lines: [LINES.t3a, LINES.m14],
+            messages: [msg(['t3a'])],
+          }),
+        },
+      ])
+    );
+    expect($$(el, '.tl .st').map((e) => e.textContent?.trim())).toEqual([
+      'État inconnu',
+      'Trafic perturbé',
+    ]);
+    expect(text(el)).not.toContain('Trafic normal');
+  });
+
+  it('un message expiré ne compte plus et ne s’affiche plus', async () => {
+    const old = msg(['t3a'], {
+      id: 'fini',
+      title: 'Ancien',
+      valid_until: '2026-12-12T08:00:00+00:00',
+    });
+    const el = await mountCard(
+      'idf-mobilite-traffic-card',
+      { device_id: ['dev_chatelet'] },
+      hass([old, msg(['bus'], { title: 'Actuel' })])
+    );
+    expect($$(el, '.tl .st').map((e) => e.textContent?.trim())).toEqual([
+      'Trafic normal',
+      'Trafic normal',
+      'Trafic perturbé',
+    ]);
+    expect(text(el)).not.toContain('Ancien');
+    expect($$(el, '.tl button')).toHaveLength(1);
+  });
+});

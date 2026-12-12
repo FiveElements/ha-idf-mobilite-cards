@@ -12,6 +12,10 @@ const QUAY = 'STIF:StopPoint:Q:900001:';
 const at = (minutes: number): string =>
   new Date(Date.UTC(2026, 11, 12, 9, minutes, 30)).toISOString();
 
+/** Une heure de départ conseillée à la minute pile, comme l'intégration la publie. */
+const leaveAt = (minutes: number): string =>
+  new Date(Date.UTC(2026, 11, 12, 9, minutes)).toISOString();
+
 const T9 = {
   line_id: 'C09001',
   line_name: 'Tramway 9',
@@ -163,7 +167,7 @@ export const V1 = {
       train_number: null,
       stop_ref: QUAY,
       running: true,
-      leave_at: at(-5),
+      leave_at: leaveAt(-5),
       observed_at: at(-1),
     },
     {
@@ -182,7 +186,7 @@ export const V1 = {
       train_number: null,
       stop_ref: QUAY,
       running: false,
-      leave_at: at(-3),
+      leave_at: leaveAt(-3),
       observed_at: at(-1),
     },
     {
@@ -201,7 +205,7 @@ export const V1 = {
       train_number: null,
       stop_ref: QUAY,
       running: true,
-      leave_at: at(2),
+      leave_at: leaveAt(2),
       observed_at: at(-1),
     },
   ],
@@ -247,6 +251,7 @@ export const V1 = {
  * Les clés que l'intégration publie sans que les cartes de départ et de
  * trafic les lisent : les retirer de V1 ne doit rien changer à leur rendu.
  * La carte collecte, elle, lit les clés de collecte (`interest`, `sync_mode`…).
+ * `sync_mode` n'y figure pas : toutes les cartes le lisent (`syncOff`).
  */
 export const V1_UNREAD = {
   stop: [
@@ -256,7 +261,6 @@ export const V1_UNREAD = {
     'poll_interval',
     'freshness',
     'data_age',
-    'sync_mode',
     'sync_until',
   ],
   walk: ['source'],

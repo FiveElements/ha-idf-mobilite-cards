@@ -1,5 +1,5 @@
 import { t } from '../localize';
-import type { Departure } from './types';
+import type { Departure, TrafficMessage } from './types';
 
 /**
  * Le fuseau à passer à `Intl`, déduit de la préférence de l'utilisateur.
@@ -46,6 +46,29 @@ export function formatClock(value: string | number | Date, timeZone: string): st
   return fmt.format(date);
 }
 
+/** « 13/12/2026 », ou « 13/12 » sans l'année, dans le fuseau donné. */
+const dayOf = (date: Date, timeZone: string, year: boolean): string =>
+  new Intl.DateTimeFormat('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    ...(year ? { year: 'numeric' } : {}),
+    timeZone,
+  }).format(date);
+
+/**
+ * Le jour (« 11/12 ») d'une date qui n'est pas celle de `now` dans le fuseau
+ * donné, à écrire devant son heure ; vide le même jour, ou pour une date
+ * illisible. Sans lui, « données de 18:00 » ferait passer un relevé de la
+ * veille pour un relevé du jour.
+ */
+export function otherDay(value: string | number | Date, now: number, timeZone: string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return dayOf(date, timeZone, true) === dayOf(new Date(now), timeZone, true)
+    ? ''
+    : dayOf(date, timeZone, false);
+}
+
 /** Minutes entières (arrondies vers le bas) avant l'horaire ; `undefined` si illisible. */
 export function minutesUntil(iso: string | null, now: number): number | undefined {
   if (!iso) return undefined;
@@ -81,6 +104,18 @@ export const isRunning = (dep: Departure): boolean =>
 export function isGone(dep: Departure, now: number): boolean {
   const m = minutesUntil(dep.expected ?? dep.aimed, now);
   return m !== undefined && m < -1;
+}
+
+/**
+ * Le message est expiré : sa fin de validité (`valid_until`) est passée.
+ * L'intégration ne le retire qu'à son rafraîchissement ; entre deux, comme
+ * pour un passage parti (`isGone`), les cartes l'écartent du calcul de
+ * l'état et de l'affichage. Sans fin lisible, un message n'expire jamais.
+ */
+export function isExpired(message: Pick<TrafficMessage, 'valid_until'>, now: number): boolean {
+  if (!message.valid_until) return false;
+  const at = new Date(message.valid_until).getTime();
+  return Number.isFinite(at) && at < now;
 }
 
 export type TimeKind = 'status' | 'now' | 'clock' | 'minutes' | 'unknown';
@@ -174,12 +209,17 @@ export interface LeaveLabel {
  * `undefined` si l'intégration ne le publie pas, si l'heure est illisible ou
  * si le passage ne roule pas. Calculé avec l'heure du rendu : la carte
  * décompte seule entre deux mises à jour de l'intégration.
+ *
+ * Les minutes sont arrondies vers le HAUT, comme l'intégration (`walk.py`) :
+ * « Partez maintenant » seulement une fois `leave_at` atteint, et 30 s avant
+ * on lit « Partir dans 1 min ». Trop juste au-delà d'une minute de retard.
  */
 export function leaveLabel(dep: Departure, now: number): LeaveLabel | undefined {
-  if (!isRunning(dep)) return undefined;
-  const m = minutesUntil(dep.leave_at, now);
-  if (m === undefined) return undefined;
-  if (m < -1) return { kind: 'late', minutes: m };
-  if (m <= 0) return { kind: 'now', minutes: 0 };
-  return { kind: 'in', minutes: m };
+  if (!isRunning(dep) || !dep.leave_at) return undefined;
+  const at = new Date(dep.leave_at).getTime();
+  if (Number.isNaN(at)) return undefined;
+  const ms = at - now;
+  if (ms < -60_000) return { kind: 'late', minutes: Math.floor(ms / 60_000) };
+  if (ms <= 0) return { kind: 'now', minutes: 0 };
+  return { kind: 'in', minutes: Math.ceil(ms / 60_000) };
 }

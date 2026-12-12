@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { IdfMobiliteNextCard } from '../../src/cards/next';
 import { makeHass } from '../fixtures/hass';
-import { LINES, dep, inMinutes, msg, stopAttributes } from '../fixtures/data';
+import { LINES, dep, leaveAt, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, mountCard, text } from '../fixtures/mount';
 
 const A = 'sensor.arret_demo_prochain_depart';
@@ -195,8 +195,8 @@ describe('tuile prochain passage', () => {
     const attrs = {
       walk: { minutes: 7, distance_m: 550 },
       departures: [
-        dep('t3a', 3, { leave_at: inMinutes(-5) }),
-        dep('t3a', 14, { leave_at: inMinutes(4) }),
+        dep('t3a', 3, { leave_at: leaveAt(-5) }),
+        dep('t3a', 14, { leave_at: leaveAt(4) }),
       ],
     };
     const el = await mountCard(
@@ -225,7 +225,7 @@ describe('tuile prochain passage', () => {
     const el = await mountCard(
       'idf-mobilite-next-card',
       { device_id: 'dev_chatelet' },
-      hass({ departures: [dep('t3a', 9, { leave_at: inMinutes(0) })] })
+      hass({ departures: [dep('t3a', 9, { leave_at: leaveAt(0) })] })
     );
     expect($(el, '.leave.now')?.textContent?.trim()).toBe('Partez maintenant');
   });
