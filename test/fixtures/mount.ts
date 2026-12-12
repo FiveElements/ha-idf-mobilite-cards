@@ -10,7 +10,7 @@ export interface MountableElement extends HTMLElement {
 
 /**
  * Monte une carte à l'heure fixe NOW. Seule `Date` est simulée : les
- * microtâches de Lit et la minuterie de 15 s restent réelles, sauf si le
+ * microtâches de Lit et les minuteries du socle restent réelles, sauf si le
  * test demande `timers: true`.
  */
 export async function mountCard<K extends keyof HTMLElementTagNameMap>(
@@ -20,7 +20,9 @@ export async function mountCard<K extends keyof HTMLElementTagNameMap>(
   options: { timers?: boolean } = {}
 ): Promise<HTMLElementTagNameMap[K] & MountableElement> {
   vi.useFakeTimers({
-    toFake: options.timers ? ['Date', 'setInterval', 'clearInterval'] : ['Date'],
+    toFake: options.timers
+      ? ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval']
+      : ['Date'],
   });
   vi.setSystemTime(NOW);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- chaque balise du projet est déclarée dans HTMLElementTagNameMap (src/index.ts) et dérive du socle, qui porte setConfig, hass et updateComplete ; TypeScript ne peut pas le vérifier génériquement à travers K.

@@ -18,6 +18,9 @@ import { baseStyles } from './ui/styles';
 /** Période de rafraîchissement du compte à rebours, côté navigateur. */
 export const TICK_MS = 15_000;
 
+/** Millisecondes jusqu'au prochain changement de minute (une minute pile si on y est). */
+export const msToNextMinute = (now: number): number => 60_000 - (now % 60_000);
+
 export interface GridOptions {
   columns: number;
   min_columns: number;
@@ -45,6 +48,7 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
   // option : une section dépliée écrite dans le YAML le resterait pour tous.
   @state() private expanded: ReadonlySet<string> = new Set();
 
+  private alignTimer: ReturnType<typeof setTimeout> | undefined;
   private tickTimer: ReturnType<typeof setInterval> | undefined;
   private resolvedIds: string[] = [];
 
@@ -65,16 +69,26 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this.tickTimer = setInterval(() => {
+    // La minuterie est calée sur le changement de minute : posée au hasard,
+    // l'horloge d'en-tête et les comptes à rebours retarderaient jusqu'à
+    // 15 s. Un premier délai mène à la minute suivante, puis l'intervalle
+    // tombe à :00, :15, :30 et :45.
+    this.alignTimer = setTimeout(() => {
+      this.alignTimer = undefined;
       this.tick++;
-    }, TICK_MS);
+      this.tickTimer = setInterval(() => {
+        this.tick++;
+      }, TICK_MS);
+    }, msToNextMinute(Date.now()));
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.tick++;
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    if (this.alignTimer !== undefined) clearTimeout(this.alignTimer);
     if (this.tickTimer !== undefined) clearInterval(this.tickTimer);
+    this.alignTimer = undefined;
     this.tickTimer = undefined;
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
   }
@@ -106,8 +120,9 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
 
   /**
    * Home Assistant remplace `hass` à chaque évènement de la maison. On ne
-   * repeint que si la configuration, la minuterie, l'état déplié, le registre
-   * ou l'état d'un des capteurs résolus a changé.
+   * repeint que si la configuration, la minuterie, l'état déplié, le registre,
+   * les préférences de fuseau (`locale`, `config`, lues par
+   * `resolveTimeZone`) ou l'état d'un des capteurs résolus a changé.
    */
   protected override shouldUpdate(
     changed: PropertyValues<this> & Map<PropertyKey, unknown>
@@ -118,6 +133,7 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
     if (!hass || !old) return true;
     const before = old;
     if (before.entities !== hass.entities || before.devices !== hass.devices) return true;
+    if (before.locale !== hass.locale || before.config !== hass.config) return true;
     return this.resolvedIds.some((id) => before.states[id] !== hass.states[id]);
   }
 
