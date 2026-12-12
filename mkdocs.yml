@@ -1,0 +1,42 @@
+site_name: IDF Mobilités — Cartes
+site_url: https://fiveelements.github.io/ha-idf-mobilite-cards/
+repo_url: https://github.com/FiveElements/ha-idf-mobilite-cards
+theme:
+  name: material
+  language: fr
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  # Le sombre d'abord : le bleu nuit des écrans en station.
+  # Couleurs dans docs/stylesheets/idfm.css.
+  palette:
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle: { icon: material/brightness-4, name: Mode clair }
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle: { icon: material/brightness-7, name: Mode sombre }
+extra_css:
+  - stylesheets/idfm.css
+
+# Sans ce bloc, admonition n'est pas activée : les encadres sortiraient en
+# texte brut, les trois points d'exclamation compris.
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+nav:
+  - Accueil: index.md
+  - Cartes:
+      - Prochains départs: cartes/tableau-des-departs.md
+      - État du trafic: cartes/etat-du-trafic.md
+      - Prochain passage: cartes/prochain-passage.md
+  - Le style IDFM: style-idfm.md
+
+# Une ancre morte est un avertissement, donc mkdocs build --strict echoue
+# dessus : un lien qui ne resout plus doit casser la CI, pas passer en INFO.
+validation:
+  anchors: warn
+  links:
+    unrecognized_links: warn

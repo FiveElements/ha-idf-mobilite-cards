@@ -1,0 +1,57 @@
+name: ✨ Proposer une fonctionnalité
+description: Une carte, une option d'affichage ou un réglage d'éditeur qui manque.
+title: "[idée] "
+labels: ["enhancement"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Ce qui décide, sur ce projet
+
+        Une carte **lit** les capteurs de l'intégration `idf_mobilite` et
+        n'appelle aucun service. Une proposition qui suppose une donnée que
+        l'intégration ne publie pas (un itinéraire, une correspondance, un
+        horaire au-delà de la fenêtre PRIM) se discute d'abord sur le [dépôt
+        de l'intégration](https://github.com/FiveElements/ha-idf-mobilite).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Le problème que vous cherchez à résoudre
+      description: >-
+        Décrivez l'usage, pas la solution. « Je veux savoir en un coup d'œil
+        si je dois partir maintenant » se conçoit de plusieurs façons.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Ce que vous imaginez
+      options:
+        - Une nouvelle carte
+        - Une option d'affichage sur une carte existante
+        - Un champ supplémentaire dans l'éditeur
+        - Une mise en forme différente (thème, densité, pictogrammes)
+        - Autre chose, ou je ne sais pas
+    validations:
+      required: true
+
+  - type: textarea
+    id: entity_source
+    attributes:
+      label: Savez-vous d'où viendrait la donnée
+      description: >-
+        Optionnel : l'attribut du capteur « Prochain départ » qui la porte
+        déjà (`departures`, `messages`, `lines`…), s'il existe.
+
+  - type: checkboxes
+    id: acknowledgements
+    attributes:
+      label: Vérifications
+      options:
+        - label: J'ai regardé la documentation — ce que je demande n'y est pas déjà.
+          required: true
+        - label: Cette description ne contient aucun arrêt ni lieu qui permettrait de me localiser.
+          required: true

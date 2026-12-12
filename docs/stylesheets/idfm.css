@@ -1,0 +1,57 @@
+/*
+ * Identité visuelle du site de documentation, reprise de la signalétique
+ * Île-de-France Mobilités : bleu nuit #141B4D, jaune #FFCD00.
+ * Elle ne vaut que pour ce site : les cartes ont leurs propres thèmes.
+ */
+
+:root {
+  --idfm-nuit: #141b4d;
+  --idfm-nuit-releve: #1d2560;
+  --idfm-jaune: #ffcd00;
+  --idfm-blanc: #ffffff;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: var(--idfm-nuit);
+  --md-default-fg-color: var(--idfm-blanc);
+  --md-default-fg-color--light: rgba(255, 255, 255, 0.75);
+  --md-typeset-color: var(--idfm-blanc);
+  --md-typeset-a-color: var(--idfm-jaune);
+  --md-accent-fg-color: var(--idfm-jaune);
+  --md-primary-fg-color: var(--idfm-nuit);
+  --md-primary-bg-color: var(--idfm-blanc);
+  --md-code-bg-color: var(--idfm-nuit-releve);
+  --md-footer-bg-color: var(--idfm-nuit);
+  --md-footer-bg-color--dark: var(--idfm-nuit);
+}
+
+[data-md-color-scheme="slate"] .md-header,
+[data-md-color-scheme="slate"] .md-tabs {
+  background-color: var(--idfm-nuit);
+  border-bottom: 1px solid rgba(255, 205, 0, 0.4);
+}
+
+[data-md-color-scheme="slate"] .md-typeset h1,
+[data-md-color-scheme="slate"] .md-typeset h2 {
+  color: var(--idfm-jaune);
+}
+
+[data-md-color-scheme="slate"] .md-typeset table:not([class]) th {
+  background-color: var(--idfm-nuit-releve);
+  color: var(--idfm-jaune);
+}
+
+/* Mode clair : le jaune n'atteint pas le contraste 4,5:1 sur blanc, les
+ * liens y prennent le bleu nuit. */
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: var(--idfm-nuit);
+  --md-primary-bg-color: var(--idfm-blanc);
+  --md-typeset-a-color: var(--idfm-nuit);
+  --md-accent-fg-color: #3d6ee0;
+}
+
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3 {
+  font-weight: 800;
+}

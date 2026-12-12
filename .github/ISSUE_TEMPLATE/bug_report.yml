@@ -1,0 +1,101 @@
+name: 🐞 Signaler un bug
+description: Une carte ne s'affiche pas comme la documentation le décrit.
+title: "[bug] "
+labels: ["bug"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## ⛔ Avant tout : ce qu'il ne faut jamais coller ici
+
+        Cette issue est **publique et indexée**.
+
+        Ne collez jamais votre **jeton d'API PRIM**, ni l'adresse de votre
+        instance Home Assistant. Et réfléchissez avant de nommer vos arrêts :
+        l'arrêt près de chez vous ou de votre travail dit où vous êtes, et à
+        quelle heure vous partez. Remplacez-le par un arrêt central
+        (« Châtelet - Les Halles », « Gare de Lyon ») dans la configuration
+        et dans les captures — le défaut d'affichage se reproduit presque
+        toujours à l'identique.
+
+  - type: input
+    id: cards_version
+    attributes:
+      label: Version des cartes
+      description: Affichée par HACS, ou dans la console du navigateur (« IDF-MOBILITE-CARDS »).
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: ha_version
+    attributes:
+      label: Version de Home Assistant
+      description: >-
+        *Paramètres → Système → Réparations → ⋯ → Informations système*, ligne
+        « Core ».
+      placeholder: "2026.12.2"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: card_type
+    attributes:
+      label: Quelle carte
+      options:
+        - custom:idf-mobilite-board-card
+        - custom:idf-mobilite-traffic-card
+        - custom:idf-mobilite-next-card
+    validations:
+      required: true
+
+  - type: textarea
+    id: card_yaml
+    attributes:
+      label: Configuration YAML de la carte
+      description: >-
+        Depuis l'éditeur de tableau de bord : ⋯ → Modifier en YAML, sur la
+        carte concernée.
+      render: yaml
+    validations:
+      required: true
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: Ce que la carte affiche
+      description: >-
+        Le symptôme, tel que vous le voyez : « Arrêt introuvable », « Données
+        PRIM indisponibles », un temps faux, un pictogramme de la mauvaise forme.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ce que vous attendiez à la place
+    validations:
+      required: true
+
+  - type: textarea
+    id: console
+    attributes:
+      label: Console du navigateur
+      description: >-
+        F12 → Console, en rechargeant le tableau de bord. Une carte ne voit
+        jamais le jeton PRIM : cette console peut se coller sans précaution
+        particulière.
+      render: text
+
+  - type: checkboxes
+    id: acknowledgements
+    attributes:
+      label: Vérifications
+      options:
+        - label: >-
+            Ce que je colle ne contient ni jeton d'API, ni adresse d'instance,
+            ni arrêt qui permettrait de me localiser.
+          required: true
+        - label: J'ai relu la page de la carte dans la documentation.
+          required: true

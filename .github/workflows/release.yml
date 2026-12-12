@@ -1,0 +1,37 @@
+name: Publication
+
+on:
+  push:
+    tags: ['v*']
+
+# Lecture seule par défaut ; l'écriture n'est accordée qu'au job qui crée la
+# publication, et seulement sur le contenu (OpenSSF Scorecard, Token-Permissions).
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Vérifier que le bundle n'est pas vide et contient les cartes
+        run: |
+          test -s dist/idf-mobilite-cards.js
+          grep -q 'idf-mobilite-board-card' dist/idf-mobilite-cards.js
+          grep -q 'idf-mobilite-traffic-card' dist/idf-mobilite-cards.js
+          grep -q 'idf-mobilite-next-card' dist/idf-mobilite-cards.js
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          files: dist/idf-mobilite-cards.js
+          generate_release_notes: true

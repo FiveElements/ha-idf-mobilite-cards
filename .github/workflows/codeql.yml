@@ -1,0 +1,54 @@
+name: CodeQL
+
+# Analyse statique de sécurité, native GitHub : aucun compte tiers, aucun
+# secret. Les alertes vont dans l'onglet Security du dépôt, visible des seuls
+# mainteneurs.
+#
+# Ce que le badge du README dit, et ce qu'il ne dit pas : il suit le statut de
+# ce workflow, donc « l'analyse a tourné jusqu'au bout ». Il reste vert avec
+# des alertes ouvertes — l'étape d'analyse n'échoue pas sur une alerte. Un
+# badge qui affirmerait « aucune faille » serait plausible et faux ; celui-ci
+# n'affirme que ce qu'il sait.
+#
+# Le point qui justifie l'analyse ici : la couleur de ligne (`safeColor`) est
+# la seule valeur venue du serveur qui atteigne un attribut `style`. Le reste
+# du rendu passe par Lit, qui échappe le texte interpolé — destinations et
+# messages trafic compris — et `src/` n'emploie aucune directive qui le
+# contourne (`test/guards.test.ts` le vérifie).
+#
+# La planification hebdomadaire relance l'analyse sans nouveau commit : les
+# requêtes CodeQL évoluent, et une faille nouvellement décrite doit être
+# cherchée dans le code déjà publié, pas seulement dans le prochain.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyse (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # `actions` analyse les workflows eux-mêmes : c'est par eux que passe
+        # la publication du bundle.
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}

@@ -1,0 +1,85 @@
+{
+  "common": {
+    "no_stop": "Choisissez un arrêt dans l'éditeur de la carte.",
+    "stop_missing": "Arrêt introuvable : {ref}",
+    "unavailable": "Données PRIM indisponibles",
+    "render_error": "La carte n'a pas pu s'afficher. Le détail est dans la console du navigateur.",
+    "bad_config": "Configuration invalide : une carte attend un objet avec un « type ».",
+    "bad_entities": "« entities » doit être une liste d'identifiants d'entité.",
+    "planned_at": "Prévu à {time}",
+    "theoretical": "Horaire théorique",
+    "platform": "Voie",
+    "minutes_unit": "min"
+  },
+  "time": {
+    "at_stop": "À quai",
+    "approaching": "À l'approche",
+    "unknown": "—"
+  },
+  "status": {
+    "cancelled": "Supprimé",
+    "departed": "Parti",
+    "missed": "Manqué",
+    "notExpected": "Non desservi"
+  },
+  "traffic": {
+    "ok": "Trafic normal",
+    "info": "Information",
+    "warn": "Trafic perturbé",
+    "stop": "Trafic interrompu"
+  },
+  "mode": {
+    "metro": "Métro",
+    "tram": "Tramway",
+    "rer": "RER",
+    "rail": "Train",
+    "cable": "Transport par câble",
+    "bus": "Bus",
+    "line": "ligne {label}"
+  },
+  "board": {
+    "name": "IDF Mobilités — Prochains départs",
+    "description": "Tableau des prochains passages, style écran en station.",
+    "no_departure": "Aucun départ prévu",
+    "info_one": "{n} information trafic",
+    "info_other": "{n} informations trafic",
+    "perturbation_one": "{n} perturbation en cours",
+    "perturbation_other": "{n} perturbations en cours"
+  },
+  "traffic_card": {
+    "name": "IDF Mobilités — État du trafic",
+    "description": "État du trafic des lignes de vos arrêts.",
+    "title": "État du trafic",
+    "no_line": "Aucune ligne connue pour ces arrêts",
+    "no_incident": "Aucun incident sur vos lignes"
+  },
+  "next": {
+    "name": "IDF Mobilités — Prochain passage",
+    "description": "Tuile compacte du prochain passage d'une ligne.",
+    "no_departure": "Aucun passage prévu"
+  },
+  "editor": {
+    "device_id": "Arrêt (appareil Île-de-France Mobilités)",
+    "device_id_helper": "L'appareil créé par l'intégration pour chaque arrêt suivi.",
+    "title": "Titre",
+    "theme": "Style",
+    "theme_dark": "Écran en station (bleu nuit)",
+    "theme_light": "Application (clair)",
+    "theme_ha": "Thème Home Assistant",
+    "layout": "Disposition",
+    "layout_grouped": "Groupé par ligne et destination",
+    "layout_list": "Liste chronologique",
+    "max_departures": "Lignes affichées",
+    "times_per_row": "Horaires par ligne",
+    "show_messages": "Messages trafic",
+    "show_platform": "Voie / quai",
+    "show_clock": "Horloge",
+    "show_mission": "Code mission (trains)",
+    "hide_normal": "Masquer les lignes sans incident",
+    "name": "Nom affiché",
+    "line": "Ligne (ex. T3a, 14, 91)",
+    "line_helper": "Indice de ligne, sans le préfixe « RER ». Vide : toutes les lignes.",
+    "destination": "Destination contient",
+    "count": "Passages affichés"
+  }
+}

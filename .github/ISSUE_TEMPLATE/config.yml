@@ -1,0 +1,25 @@
+# Les issues vierges sont désactivées, et c'est délibéré : un rapport sans
+# version de Home Assistant ni configuration YAML de carte coûte deux
+# allers-retours avant de pouvoir être lu, et une issue vierge n'affiche
+# aucun avertissement sur ce qu'il ne faut pas coller.
+blank_issues_enabled: false
+
+contact_links:
+  - name: 📖 Documentation
+    url: https://fiveelements.github.io/ha-idf-mobilite-cards/
+    about: >-
+      Installation, options de chaque carte, exemples YAML et explication du
+      style IDFM. La réponse y est souvent déjà.
+
+  - name: 🚆 Intégration Île-de-France Mobilités
+    url: https://github.com/FiveElements/ha-idf-mobilite
+    about: >-
+      Le dépôt sœur qui fournit les capteurs. Un départ absent, une ligne
+      inconnue ou un message trafic manquant se règlent souvent là, pas dans
+      une carte.
+
+  - name: 🤝 Guide de contribution
+    url: https://github.com/FiveElements/ha-idf-mobilite-cards/blob/main/CONTRIBUTING.md
+    about: >-
+      Comment monter l'environnement, faire tourner la suite de tests, et les
+      règles non négociables du dépôt.

@@ -1,0 +1,45 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": false,
+    "useDefineForClassFields": false,
+    "experimentalDecorators": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["vitest/globals", "node"],
+
+    // Durcissement sans coût mesuré (décembre 2026) : aucune de ces options
+    // ne demandait de correction au moment de son activation, sauf
+    // noImplicitOverride. Elles empêchent une régression, rien de plus.
+
+    // Un import qui ne sert qu'au type s'écrit `import type` : Vite (esbuild,
+    // oxc) transpile fichier par fichier et ne peut pas deviner qu'un import
+    // est effaçable.
+    "verbatimModuleSyntax": true,
+    // Chaque fichier doit se transpiler seul, comme le fait Vite.
+    "isolatedModules": true,
+    // Interdit enum, namespace à valeurs et propriétés-paramètres : la syntaxe
+    // TypeScript doit pouvoir s'effacer sans génération de code. Les
+    // décorateurs Lit (experimentalDecorators) ne sont pas concernés.
+    "erasableSyntaxOnly": true,
+    // Toute branche d'une fonction qui rend une valeur doit en rendre une.
+    "noImplicitReturns": true,
+    // Un `case` non vide qui tombe dans le suivant est une erreur.
+    "noFallthroughCasesInSwitch": true,
+    // Variables et paramètres inutilisés : du code mort qui ment sur ce que
+    // la fonction lit. Préfixer d'un soulignement un paramètre imposé.
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // Une méthode qui redéfinit celle de LitElement porte `override` : un
+    // nom mal orthographié (shouldUpate) cesserait sinon silencieusement de
+    // redéfinir quoi que ce soit.
+    "noImplicitOverride": true
+  },
+  "include": ["src", "test"]
+}

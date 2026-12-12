@@ -1,0 +1,33 @@
+// Point d'entrée du module de cartes.
+//
+// Chaque carte s'enregistre auprès du navigateur et du sélecteur de cartes
+// de Home Assistant au chargement du module. C'est le seul fichier qui les
+// connaît toutes.
+import { t } from './localize';
+import { defineCard } from './core/registry';
+import { IdfMobiliteBoardCard, TAG as BOARD } from './cards/board';
+import { IdfMobiliteTrafficCard, TAG as TRAFFIC } from './cards/traffic';
+import { IdfMobiliteNextCard, TAG as NEXT } from './cards/next';
+
+/** Tenu égal au champ `version` de package.json par test/registry.test.ts. */
+export const VERSION = '0.1.0';
+
+defineCard(BOARD, IdfMobiliteBoardCard, t('board.name'), t('board.description'));
+defineCard(TRAFFIC, IdfMobiliteTrafficCard, t('traffic_card.name'), t('traffic_card.description'));
+defineCard(NEXT, IdfMobiliteNextCard, t('next.name'), t('next.description'));
+
+console.info(
+  `%c IDF-MOBILITE-CARDS %c ${VERSION}`,
+  'background:#141b4d;color:#ffcd00;font-weight:700',
+  ''
+);
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'idf-mobilite-board-card': IdfMobiliteBoardCard;
+    'idf-mobilite-traffic-card': IdfMobiliteTrafficCard;
+    'idf-mobilite-next-card': IdfMobiliteNextCard;
+  }
+}
+
+export { IdfMobiliteBoardCard, IdfMobiliteTrafficCard, IdfMobiliteNextCard };

@@ -1,0 +1,51 @@
+version: 2
+
+# Mises à jour de version, en complément des alertes et des correctifs de
+# sécurité activés dans les réglages du dépôt.
+#
+# Une fois par semaine et regroupées : une demande de fusion par famille, pas
+# une par paquet. `lit` reste hors groupe parce qu'il est la seule dépendance
+# d'exécution : il est empaqueté dans le bundle publié, donc sa montée change
+# ce que les utilisateurs installent, et mérite d'être lue seule.
+#
+# Les demandes sont fusionnées automatiquement dès que les vérifications
+# exigées sur `main` sont vertes (`workflows/dependabot.yml`), sauf une montée
+# MAJEURE de `lit`, qui attend une relecture. Ce flux réécrit aussi en
+# français le sujet du commit de fusion, puisque Dependabot titre en anglais.
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      outillage:
+        dependency-type: development
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: chore(ci)
+    groups:
+      actions:
+        patterns: ['*']
+
+  # Le verrou de la documentation (`requirements_docs.txt`, épinglé par
+  # empreinte et compilé depuis `requirements_docs.in`).
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: chore(docs)
+    groups:
+      documentation:
+        patterns: ['*']

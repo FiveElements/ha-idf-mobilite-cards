@@ -1,0 +1,64 @@
+import { t } from '../localize';
+import type { HaFormSchema } from './ha-types';
+import { PLATFORM } from './resolve';
+import { THEMES } from './types';
+
+/**
+ * L'éditeur visuel passe par `getConfigForm` : Home Assistant rend lui-même
+ * le formulaire `ha-form` décrit ici. Aucun élément d'éditeur à
+ * maintenir, et les sélecteurs natifs (appareil, nombre, interrupteur) sont
+ * ceux que l'utilisateur connaît déjà.
+ */
+export interface ConfigForm {
+  schema: HaFormSchema[];
+  computeLabel: (s: HaFormSchema) => string;
+  computeHelper: (s: HaFormSchema) => string | undefined;
+}
+
+/**
+ * Le sélecteur d'arrêt : un **appareil** de l'intégration, jamais une entité.
+ * La carte retrouve elle-même le capteur « Prochain départ » de l'appareil.
+ */
+export const deviceField = (multiple: boolean): HaFormSchema => ({
+  name: 'device_id',
+  required: true,
+  selector: { device: { filter: { integration: PLATFORM }, multiple } },
+});
+
+export const themeField: HaFormSchema = {
+  name: 'theme',
+  selector: {
+    select: {
+      mode: 'dropdown',
+      options: THEMES.map((value) => ({ value, label: t(`editor.theme_${value}`) })),
+    },
+  },
+};
+
+export const textField = (name: string): HaFormSchema => ({ name, selector: { text: {} } });
+export const boolField = (name: string): HaFormSchema => ({ name, selector: { boolean: {} } });
+export const numberField = (name: string, min: number, max: number): HaFormSchema => ({
+  name,
+  selector: { number: { min, max, mode: 'box' } },
+});
+export const grid = (schema: HaFormSchema[]): HaFormSchema => ({ name: '', type: 'grid', schema });
+
+/** Libellé d'un champ ; le nom du champ lui-même si le catalogue n'en a pas. */
+export const computeLabel = (s: HaFormSchema): string => {
+  const path = `editor.${s.name}`;
+  const label = t(path);
+  return label === path ? s.name : label;
+};
+
+/** Aide d'un champ, ou rien : un chemin de catalogue ne doit jamais s'afficher. */
+export const computeHelper = (s: HaFormSchema): string | undefined => {
+  const path = `editor.${s.name}_helper`;
+  const helper = t(path);
+  return helper === path ? undefined : helper;
+};
+
+export const configForm = (schema: HaFormSchema[]): ConfigForm => ({
+  schema,
+  computeLabel,
+  computeHelper,
+});

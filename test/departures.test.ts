@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { boardRows, clampInt, filterDepartures } from '../src/core/departures';
+import { parseDeparture } from '../src/core/parse';
+import { dep } from './fixtures/data';
+
+const deps = [
+  dep('rerB', 2, { destination: 'Saint-Rémy-lès-Chevreuse', platform: '1' }),
+  dep('rerB', 4, { destination: 'Aéroport CDG 2', platform: '2' }),
+  dep('rerB', 6, { destination: 'Saint-Rémy-lès-Chevreuse', platform: '1' }),
+  dep('rerB', 9, { destination: 'Saint-Rémy-lès-Chevreuse', platform: '3' }),
+  dep('m14', 3, { destination: 'Olympiades' }),
+].map(parseDeparture);
+
+describe('regroupement du tableau', () => {
+  it('groupe par ligne + destination, dans l’ordre du premier passage', () => {
+    const rows = boardRows(deps, 'grouped', 8, 2);
+    expect(rows.map((r) => r.first.destination)).toEqual([
+      'Saint-Rémy-lès-Chevreuse',
+      'Aéroport CDG 2',
+      'Olympiades',
+    ]);
+    expect(rows[0]?.departures).toHaveLength(2);
+    expect(rows[0]?.platforms).toBe('1');
+  });
+
+  it('joint les voies distinctes des horaires affichés', () => {
+    expect(boardRows(deps, 'grouped', 8, 3)[0]?.platforms).toBe('1/3');
+  });
+
+  it('borne le nombre de rangées', () => {
+    expect(boardRows(deps, 'grouped', 2, 2)).toHaveLength(2);
+    expect(boardRows(deps, 'list', 3, 2)).toHaveLength(3);
+  });
+
+  it('en liste, une rangée par passage', () => {
+    const rows = boardRows(deps, 'list', 10, 2);
+    expect(rows).toHaveLength(5);
+    expect(rows[4]?.platforms).toBe('');
+  });
+
+  it('clampInt borne et retombe sur le repli', () => {
+    expect(clampInt(50, 1, 30, 8)).toBe(30);
+    expect(clampInt(0, 1, 30, 8)).toBe(1);
+    expect(clampInt('4', 1, 30, 8)).toBe(4);
+    expect(clampInt(2.7, 1, 30, 8)).toBe(2);
+    expect(clampInt('abc', 1, 30, 8)).toBe(8);
+    expect(clampInt(undefined, 1, 30, 8)).toBe(8);
+  });
+});
+
+describe('filtres de la tuile', () => {
+  it('filtre par indice de ligne, avec ou sans le préfixe RER', () => {
+    expect(filterDepartures(deps, 'B', undefined)).toHaveLength(4);
+    expect(filterDepartures(deps, 'rer b', undefined)).toHaveLength(4);
+    expect(filterDepartures(deps, 14, undefined)).toHaveLength(1);
+  });
+
+  it('filtre par nom ou identifiant de ligne', () => {
+    expect(filterDepartures(deps, 'Métro 14', undefined)).toHaveLength(1);
+    expect(filterDepartures(deps, 'C01384', undefined)).toHaveLength(1);
+  });
+
+  it('filtre par destination, sans tenir compte de la casse', () => {
+    expect(filterDepartures(deps, undefined, 'rémy')).toHaveLength(3);
+    expect(filterDepartures(deps, 'B', 'cdg')).toHaveLength(1);
+  });
+
+  it('sans filtre, rend tout ; filtre inconnu, rien', () => {
+    expect(filterDepartures(deps, '', '')).toHaveLength(5);
+    expect(filterDepartures(deps, 'T9', undefined)).toHaveLength(0);
+  });
+});

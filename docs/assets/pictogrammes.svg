@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 150" width="660" height="150" role="img" aria-label="Les formes d'indice de ligne : métro rond, RER carré arrondi, tram blanc à barres, bus rectangle. Couleurs d'exemple.">
+  <title>IDF Mobilités — Cartes : pictogrammes</title>
+  <desc>Illustration synthétique des quatre formes d'indice de ligne utilisées par les cartes. Les couleurs sont des exemples ; dans les cartes, elles viennent de l'intégration.</desc>
+  <style>
+    text { font-family: "Helvetica Neue", Arial, sans-serif; font-weight: 900; }
+    .cap { font-weight: 600; font-size: 13px; fill: #141b4d; }
+  </style>
+  <rect width="660" height="150" fill="#ffffff"/>
+  <g transform="translate(30 40)">
+    <rect width="26" height="26" rx="13" fill="#141b4d"/><text x="13" y="18" text-anchor="middle" font-size="15" fill="#ffffff">M</text>
+    <circle cx="43" cy="13" r="13" fill="#62259D"/><text x="43" y="18" text-anchor="middle" font-size="14" fill="#ffffff">14</text>
+    <text x="0" y="70" class="cap">Métro : rond</text>
+  </g>
+  <g transform="translate(180 40)">
+    <rect width="26" height="26" rx="5" fill="#141b4d"/><text x="13" y="17" text-anchor="middle" font-size="10" fill="#ffffff">RER</text>
+    <rect x="30" width="26" height="26" rx="6" fill="#5291CE"/><text x="43" y="18" text-anchor="middle" font-size="14" fill="#ffffff">B</text>
+    <text x="0" y="70" class="cap">RER, train : carré arrondi</text>
+  </g>
+  <g transform="translate(360 40)">
+    <rect width="26" height="26" rx="5" fill="#141b4d"/><text x="13" y="18" text-anchor="middle" font-size="15" fill="#ffffff">T</text>
+    <rect x="30" width="40" height="26" fill="#ffffff" stroke="#e3e5ef"/><rect x="30" width="40" height="4" fill="#FF7E2E"/><rect x="30" y="22" width="40" height="4" fill="#FF7E2E"/>
+    <text x="50" y="18" text-anchor="middle" font-size="14" fill="#000000">T3a</text>
+    <text x="0" y="70" class="cap">Tram : barres de couleur</text>
+  </g>
+  <g transform="translate(530 40)">
+    <rect width="26" height="26" rx="5" fill="#141b4d"/>
+    <rect x="6" y="6" width="14" height="12" rx="2" fill="#ffffff"/><circle cx="9" cy="20" r="2" fill="#ffffff"/><circle cx="17" cy="20" r="2" fill="#ffffff"/>
+    <rect x="30" width="44" height="26" rx="2" fill="#82C8E6"/><text x="52" y="18" text-anchor="middle" font-size="14" fill="#000000">91</text>
+    <text x="0" y="70" class="cap">Bus : rectangle</text>
+  </g>
+</svg>
