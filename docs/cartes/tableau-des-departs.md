@@ -49,7 +49,7 @@ times_per_row: 2
 | **À quai** (pulse) | Le véhicule est à l'arrêt |
 | **À l'approche** (pulse) | Départ prévu entre une minute avant et une minute après maintenant ; en italique atténué s'il n'y a pas de suivi temps réel |
 | *(rangée retirée)* | Départ dépassé de plus d'une minute : le passage est parti, la carte le retire sans attendre la mise à jour suivante de l'intégration |
-| `Supprimé`, `Parti`, `Non desservi` | Statut publié par l'API ; une rangée entièrement supprimée est barrée |
+| `Supprimé`, `Parti`, `Non desservi` | Statut publié par l'API ; une rangée dont aucun passage ne roule est barrée |
 | pastille orange `+3` | Retard en minutes, après l'horaire ; l'horaire prévu s'affiche au survol. Jamais à côté de « À quai » ni d'un passage qu'on ne peut plus prendre |
 | `—` | Horaire inconnu |
 
@@ -70,7 +70,8 @@ sur deux lignes, garde un seul horaire par rangée et retire ce libellé.
 ## Partir à pied
 
 Quand l'intégration connaît le temps de marche jusqu'à l'arrêt (contrat
-v1), l'en-tête de l'arrêt l'indique (« 7 min à pied ») et chaque rangée porte
+v1), l'en-tête de l'arrêt l'indique (« 7 min à pied », ou « 7 min à pied
+(550 m) » si la distance est publiée) et chaque rangée porte
 une pastille piéton « 4 min » : le temps avant de partir pour le premier
 passage encore attrapable. Un passage trop juste à pied voit son horaire
 atténué. `show_leave: false` masque le tout.
@@ -91,7 +92,10 @@ prévu ». Des relevés déclenchés par une automatisation
 Sous chaque arrêt, un bandeau nomme les lignes touchées par un message
 trafic : « Perturbations sur » suivi de leurs indices (orange), « Interruptions
 sur » (rouge) ou « Informations sur » (bleu). Si aucune ligne n'est
-reconnue, il compte les messages (« 2 perturbations en cours »). Un clic le
+reconnue, il compte les messages (« 2 perturbations en cours »). Une
+interruption démentie par un passage temps réel qui roule encore sur chaque
+ligne visée est partielle, comme sur la carte trafic : le bandeau dit alors
+« Perturbations sur ». Un clic le
 déplie : cinq messages au plus, puis « Afficher les N autres messages », qui
 devient « Afficher moins ». Un
 liseré coloré distingue les perturbations des informations. L'état déplié

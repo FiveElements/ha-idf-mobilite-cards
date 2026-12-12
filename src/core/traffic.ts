@@ -1,7 +1,7 @@
 import { t } from '../localize';
 import type { Departure, LineInfo, StopData, TrafficKey, TrafficMessage } from './types';
-import { NETWORK_PREFIX } from './departures';
-import { isRunning } from './time';
+import { NETWORK_PREFIX, failedQuays } from './departures';
+import { isGone, isRunning } from './time';
 
 export type { TrafficKey };
 
@@ -54,9 +54,63 @@ export function trafficStatus(messages: readonly TrafficMessage[]): TrafficStatu
   return status(messages.map(messageKey).reduce<TrafficKey>(worst, 'ok'));
 }
 
-/** L'état publié par l'intégration s'il existe, sinon celui déduit des messages. */
-export const stopStatus = (data: StopData): TrafficStatus =>
-  status(data.trafficStatus ?? trafficStatus(data.messages).key);
+/**
+ * L'état publié par l'intégration, s'il tient. Elle publie « stop » pour tout
+ * effet `NO_SERVICE`, panne d'ascenseur rétrogradée en information comprise :
+ * un « stop » qu'aucun message n'interrompt au sens de `messageKey` est
+ * écarté, et l'état est alors déduit des messages. Les autres valeurs
+ * publiées priment telles quelles.
+ */
+function published(key: TrafficKey | undefined, messages: readonly TrafficMessage[]): TrafficKey {
+  if (key !== undefined && (key !== 'stop' || messages.some((m) => messageKey(m) === 'stop'))) {
+    return key;
+  }
+  return trafficStatus(messages).key;
+}
+
+/** Vrai si une entrée d'`errors` est celle d'une ligne : sa référence n'a pas de deux-points. */
+const isLineError = (e: string): boolean => {
+  const at = e.indexOf(': ');
+  return at > 0 && !e.slice(0, at).includes(':');
+};
+
+/**
+ * L'état d'un arrêt : celui publié par l'intégration s'il tient, sinon celui
+ * déduit des messages.
+ *
+ * - « Trafic normal » alors que les messages d'une ligne n'ont pas pu être
+ *   récupérés : « État inconnu », que la zone d'annonce ne lise jamais
+ *   « Trafic normal » à tort.
+ * - Avec `now` : interrompu, mais chaque ligne visée par une interruption a
+ *   encore un passage temps réel qui roule (`lineStatus`) : « Interruption
+ *   partielle », comme la tuile et la carte trafic.
+ */
+export function stopStatus(data: StopData, now?: number): TrafficStatus {
+  const key = published(data.trafficStatus, data.messages);
+  if (key === 'ok' && data.errors.some(isLineError)) return status('unknown');
+  if (key === 'stop' && now !== undefined) {
+    const known = new Map<string, LineInfo>();
+    for (const l of [...data.lines, ...data.departures]) {
+      if (l.line_id && !known.has(l.line_id)) known.set(l.line_id, l);
+    }
+    const cuts = data.messages.filter((m) => messageKey(m) === 'stop');
+    const partial =
+      cuts.length > 0 &&
+      cuts.every(
+        (m) =>
+          m.lines.length > 0 &&
+          m.lines.every((id) => {
+            const line = known.get(id);
+            return (
+              line !== undefined &&
+              lineStatus(line, data.messages, data.departures, data.errors, now).key !== 'stop'
+            );
+          })
+      );
+    if (partial) return status('warn', t('traffic.partial'));
+  }
+  return status(key);
+}
 
 /** Les messages qui concernent une ligne. */
 export const messagesForLine = (
@@ -71,28 +125,38 @@ export const lineFailed = (errors: readonly string[], lineId: string): boolean =
 /**
  * L'état d'une ligne tel que les cartes l'affichent.
  *
- * - L'état publié par l'intégration (`traffic_status`, contrat v1) prime ;
- *   sans lui, il est déduit des messages.
+ * - L'état publié par l'intégration (`traffic_status`, contrat v1) prime,
+ *   sauf un « stop » qu'aucun message de la ligne n'interrompt ; sans lui,
+ *   il est déduit des messages.
  * - Aucun message et une récupération en échec : « État inconnu », jamais
  *   « Trafic normal ».
  * - Interrompu alors qu'un passage suivi en temps réel de cette ligne roule
  *   encore à l'arrêt : « Interruption partielle ». Navitia vise souvent un
  *   tronçon ; afficher « interrompu » à côté d'un bus à 2 min ferait douter de
- *   tout l'affichage.
+ *   tout l'affichage. Un passage dépassé à `now` (`isGone`) ou d'un quai en
+ *   échec, dont l'horaire n'est plus actualisé, ne compte pas.
  */
 export function lineStatus(
   line: LineInfo,
   messages: readonly TrafficMessage[],
   departures: readonly Departure[] = [],
-  errors: readonly string[] = []
+  errors: readonly string[] = [],
+  now: number = Date.now()
 ): TrafficStatus {
   const own = messagesForLine(messages, line.line_id);
-  let key = line.traffic_status ?? trafficStatus(own).key;
+  let key = published(line.traffic_status, own);
   if (key === 'ok' && own.length === 0 && lineFailed(errors, line.line_id)) key = 'unknown';
+  const failed = failedQuays(errors);
   if (
     key === 'stop' &&
     departures.some(
-      (d) => d.line_id === line.line_id && d.realtime && d.expected !== null && isRunning(d)
+      (d) =>
+        d.line_id === line.line_id &&
+        d.realtime &&
+        d.expected !== null &&
+        isRunning(d) &&
+        !isGone(d, now) &&
+        !failed.has(d.stop_ref)
     )
   ) {
     return status('warn', t('traffic.partial'));

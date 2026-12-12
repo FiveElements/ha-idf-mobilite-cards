@@ -72,7 +72,8 @@ describe('contrat d’attributs', () => {
       'Porte Démo',
     ]);
     expect($(board, '.row.cancelled')).not.toBeNull();
-    expect($(board, '.banner.stop')).not.toBeNull();
+    // Comme la carte trafic : le RER Z roule encore, l'interruption est partielle.
+    expect($(board, '.banner.warn')).not.toBeNull();
     expect($(board, '.mission')?.textContent).toBe('ZOZO');
 
     const traffic = await mountCard(
@@ -131,7 +132,7 @@ describe('contrat d’attributs', () => {
       { device_id: ['dev_chatelet'] },
       hass(V1)
     );
-    expect($(board, '.walk')?.textContent).toBe('7 min à pied');
+    expect($(board, '.walk')?.textContent).toBe('7 min à pied (550 m)');
     expect($(board, '.tc.late')).not.toBeNull();
   });
 });

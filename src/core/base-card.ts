@@ -254,6 +254,8 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
       // disparaîtrait sans un mot. Le filet affiche un message et garde la
       // trace en console.
       console.error(`[${this.localName}] le rendu a levé`, error);
+      // Les capteurs d'un rendu qui a échoué ne sont plus ceux de la carte.
+      this.resolvedIds = [];
       body = notice(t('common.render_error'), 'problem');
     }
 

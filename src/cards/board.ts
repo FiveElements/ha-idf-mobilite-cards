@@ -23,7 +23,7 @@ import {
 } from '../core/editor';
 import type { HomeAssistant } from '../core/ha-types';
 import { configuredDevices, configuredEntities, firstStopDevice } from '../core/resolve';
-import { leaveLabel } from '../core/time';
+import { isRunning, leaveLabel } from '../core/time';
 import { stopStatus } from '../core/traffic';
 import type {
   Departure,
@@ -289,18 +289,27 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
   private section(ctx: RenderCtx<BoardConfig>, stop: StopView): TemplateResult {
     if (stop.status === 'missing') {
       return html`<div class="section">
-        ${notice(t('common.stop_missing', { ref: stop.ref }), 'problem')}
+        ${notice(t('common.stop_missing', { ref: stop.name }), 'problem')}
       </div>`;
     }
     const data = stop.data;
     const c = ctx.config;
-    const walk = c.show_leave !== false ? data?.walk?.minutes : null;
+    // La clé du catalogue exige les minutes : une distance seule n'est pas affichée.
+    const walk = c.show_leave !== false ? data?.walk : null;
+    const minutes = walk?.minutes;
+    const distance = walk?.distance_m;
     const header = html`<h3 class="stop-head">
       <span>${stop.name}</span>
       ${data?.commune ? html`<span class="commune">${data.commune}</span>` : nothing}
       ${
-        walk !== null && walk !== undefined
-          ? html`<span class="walk">${t('common.walk', { n: walk })}</span>`
+        minutes !== null && minutes !== undefined
+          ? html`<span class="walk"
+              >${
+                distance !== null && distance !== undefined
+                  ? t('common.walk_distance', { n: minutes, m: Math.round(distance) })
+                  : t('common.walk', { n: minutes })
+              }</span
+            >`
           : nothing
       }
     </h3>`;
@@ -334,7 +343,8 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
   ): TemplateResult {
     const c = ctx.config;
     const { first, departures, platforms } = row;
-    const cancelled = departures.every((d) => d.status === 'cancelled');
+    // Aucun passage de la rangée ne roule (supprimé, parti, non desservi…).
+    const cancelled = !departures.some(isRunning);
     const showLeave = c.show_leave !== false;
     const mission = c.show_mission !== false && first.mission;
     const platformLabel = first.mode === 'rail' ? t('common.platform') : t('common.quay');
@@ -380,7 +390,9 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
     const messages = data.messages;
     if (messages.length === 0) return nothing;
     const open = ctx.isOpen(key);
-    const status = stopStatus(data);
+    // Avec l'heure : une interruption que dément un passage temps réel est
+    // partielle, comme sur la tuile et la carte trafic.
+    const status = stopStatus(data, ctx.now);
     const lines = affectedLines(data);
     const kind = status.key === 'stop' || status.key === 'warn' ? status.key : 'info';
     const label = lines.length
