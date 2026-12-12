@@ -88,17 +88,20 @@ const dayOf = (date: Date, timeZone: string, year: boolean): string =>
 /**
  * La ligne de synchronisation : désactivée, permanente, ou jusqu'à une heure
  * (avec le jour si ce n'est pas aujourd'hui). Une fin passée est « expirée »,
- * jamais une heure déjà dépassée.
+ * jamais une heure déjà dépassée. Synchronisation active mais interrogation
+ * système coupée (`onDemand`) : l'intégration ne relève qu'à la demande, et
+ * la ligne le dit au lieu de « permanente ».
  */
-export function syncLabel(sync: SyncInfo, now: number, timeZone: string): string {
-  if (sync.mode !== 'timed') return t(`collect.sync.${sync.mode}`);
-  if (sync.until === null) return t('collect.sync.timed');
+export function syncLabel(sync: SyncInfo, now: number, timeZone: string, onDemand = false): string {
+  const key = (k: string): string => `collect.sync.${onDemand ? 'demand_' : ''}${k}`;
+  if (sync.mode !== 'timed') return t(sync.mode === 'on' ? key('on') : 'collect.sync.off');
+  if (sync.until === null) return t(key('timed'));
   const until = new Date(sync.until);
   if (until.getTime() <= now) return t('collect.sync.expired');
   const time = formatClock(until, timeZone);
   return dayOf(until, timeZone, true) === dayOf(new Date(now), timeZone, true)
-    ? t('collect.sync.until', { time })
-    : t('collect.sync.until_day', { day: dayOf(until, timeZone, false), time });
+    ? t(key('until'), { time })
+    : t(key('until_day'), { day: dayOf(until, timeZone, false), time });
 }
 
 /** Le libellé d'une raison ; une raison que ces cartes ne connaissent pas reste neutre. */
@@ -329,7 +332,10 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
     // n'y sont pas une alerte.
     const off = c.sync?.mode === 'off';
     const quiet = manual || off;
-    const sync = c.sync ? syncLabel(c.sync, ctx.now, ctx.timeZone) : '';
+    // Synchronisation active, interrogation système coupée : « à la demande »,
+    // une seule ligne, sans la note « Interrogation automatique désactivée ».
+    const onDemand = !!c.sync && !off && !s.data.polling;
+    const sync = c.sync ? syncLabel(c.sync, ctx.now, ctx.timeZone, onDemand) : '';
     const age = c.freshness === 'none' ? '' : ageLabel(c, s.data.lastUpdate, ctx.now);
     const fresh = c.freshness ? t(`collect.freshness.${c.freshness}`) : '';
     const next = c.nextPoll ? formatClock(c.nextPoll, ctx.timeZone) : '';
@@ -347,7 +353,7 @@ export class IdfMobiliteCollectCard extends IdfBaseCard<CollectConfig> {
         }
       </div>
       ${sync ? html`<p class="cs-note sync">${sync}</p>` : nothing}
-      ${manual ? html`<p class="cs-note manual">${t('collect.manual')}</p>` : nothing}
+      ${manual && !onDemand ? html`<p class="cs-note manual">${t('collect.manual')}</p>` : nothing}
       <ul class="facts">
         ${!quiet && c.reason ? html`<li class="reason">${reasonLabel(c.reason)}</li>` : nothing}
         ${quiet ? nothing : html`<li class="interval">${intervalLabel(c.pollInterval)}</li>`}

@@ -51,13 +51,19 @@ de synchronisation :
 - *Synchronisation : désactivée* (`sync_mode: off`) : l'intégration ne relève
   plus l'arrêt (niveau « Suspendu »). C'est une pause voulue, pas une
   erreur : cette ligne remplace la raison et l'intervalle, et *Périmé* n'est
-  pas mis en évidence, puisque des données qui vieillissent sont attendues.
+  pas mis en évidence, puisque des données qui vieillissent sont attendues ;
+- *Synchronisation : à la demande (relevés déclenchés par automatisation)*,
+  ou *à la demande jusqu'à 12:30* : la synchronisation est active mais
+  l'interrogation automatique est désactivée dans les options système de
+  l'entrée ; l'intégration ne relève alors que sur demande. Cette ligne
+  unique remplace *Interrogation automatique désactivée…*, qui semblerait la
+  contredire.
 
 Sans `sync_mode` (intégration plus ancienne), ou avec une valeur que la carte
 ne connaît pas, la ligne n'apparaît pas.
 
 La carte **ne propose aucun bouton** : la synchronisation se pilote par les
-entités de l'appareil de l'arrêt dans l'intégration (sélecteur de mode,
+entités de l'appareil « API PRIM » de l'intégration (sélecteur de mode,
 durée, bouton), que vous pouvez placer sur le même tableau de bord. Comme
 toutes ces cartes, elle n'appelle jamais de service.
 
