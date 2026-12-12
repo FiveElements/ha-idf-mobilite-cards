@@ -1,7 +1,7 @@
 import { css } from 'lit';
 
 /*
- * Styles communs aux trois cartes.
+ * Styles communs aux cartes.
  *
  * Les couleurs écrites ici sont celles de la signalétique Île-de-France
  * Mobilités (bleu nuit #141b4d, jaune #ffcd00) : c'est l'objet même des

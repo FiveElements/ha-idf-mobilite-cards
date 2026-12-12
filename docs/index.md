@@ -6,7 +6,7 @@ temps réel de l'intégration
 [Île-de-France Mobilités](https://github.com/FiveElements/ha-idf-mobilite) :
 prochains départs, état du trafic, prochain passage, heure à laquelle partir, info trafic réseau, collecte et quota PRIM.
 
-![Les trois cartes : prochains départs, état du trafic et prochain passage](assets/apercu.svg)
+![Trois des six cartes : prochains départs, état du trafic et prochain passage](assets/apercu.svg)
 
 *Illustration synthétique : les arrêts sont des arrêts publics, les horaires
 et les messages sont inventés.*

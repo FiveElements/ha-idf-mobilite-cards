@@ -247,6 +247,7 @@ export const V1 = {
  * Les clés que l'intégration publie sans que les cartes de départ et de
  * trafic les lisent : les retirer de V1 ne doit rien changer à leur rendu.
  * La carte collecte, elle, lit les clés de collecte (`interest`, `sync_mode`…).
+ * `sync_mode` n'y figure pas : toutes les cartes le lisent (`syncOff`).
  */
 export const V1_UNREAD = {
   stop: [
@@ -256,7 +257,6 @@ export const V1_UNREAD = {
     'poll_interval',
     'freshness',
     'data_age',
-    'sync_mode',
     'sync_until',
   ],
   walk: ['source'],

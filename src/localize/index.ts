@@ -7,6 +7,8 @@ const CATALOG: Dict = fr;
 /**
  * Résout un chemin pointé dans le catalogue. Rend le chemin lui-même si rien
  * n'est trouvé — une chaîne manquante doit être visible, pas silencieuse.
+ * Seules les clés propres comptent : `constructor.name` ne doit pas lire
+ * le prototype de l'objet (« Object »).
  *
  * Un seul catalogue, en français : ces cartes affichent l'offre d'un réseau
  * francilien, et le public visé lit le français. Toutes les chaînes vivent
@@ -17,7 +19,10 @@ export function t(path: string, vars?: Record<string, string | number>): string 
   const found = path
     .split('.')
     .reduce<string | Dict | undefined>(
-      (acc, part) => (acc === undefined || typeof acc === 'string' ? undefined : acc[part]),
+      (acc, part) =>
+        acc === undefined || typeof acc === 'string' || !Object.hasOwn(acc, part)
+          ? undefined
+          : acc[part],
       CATALOG
     );
   if (typeof found !== 'string') return path;

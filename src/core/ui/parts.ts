@@ -8,7 +8,7 @@ import { severityClass } from '../traffic';
 import type { Departure, LineInfo, TrafficMessage } from '../types';
 
 /**
- * Les briques visuelles partagées par les trois cartes, dans l'idiome de la
+ * Les briques visuelles partagées par les cartes, dans l'idiome de la
  * signalétique Île-de-France Mobilités. Tout le texte passe par
  * l'interpolation de Lit, qui l'échappe : aucune brique ne fabrique de HTML
  * à partir d'une chaîne.

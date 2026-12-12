@@ -44,7 +44,7 @@ export interface GridOptions {
 }
 
 /**
- * Le socle des trois cartes.
+ * Le socle des cartes.
  *
  * Une carte dérive de cette classe et ne fournit que ses options par défaut,
  * son titre par défaut et `renderBody`. Le socle se charge du reste :

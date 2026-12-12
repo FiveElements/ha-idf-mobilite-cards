@@ -9,9 +9,16 @@ import { IdfMobiliteLeaveCard } from '../src/cards/leave';
  */
 const CSS = baseStyles.cssText;
 
-/** Le bloc de règles d'un sélecteur exact. */
+/** Le sélecteur, échappé pour une expression régulière. */
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Le bloc de règles d'un sélecteur exact, en début de ligne : `.st {` ne
+ * doit pas trouver `.tl .st {`.
+ */
 const block = (selector: string): string => {
-  const at = CSS.indexOf(`${selector} {`);
+  const m = new RegExp(`^[ \\t]*(?=${escapeRe(selector)} \\{)`, 'm').exec(CSS);
+  const at = m ? m.index + m[0].length : -1;
   expect(at, selector).toBeGreaterThanOrEqual(0);
   return CSS.slice(at, CSS.indexOf('}', at));
 };
