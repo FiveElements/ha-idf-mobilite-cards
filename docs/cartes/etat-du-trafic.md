@@ -3,16 +3,23 @@
 `custom:idf-mobilite-traffic-card` — une ligne par ligne desservie par vos
 arrêts, sans doublon, triées métro, RER et train, tram, bus.
 
-## Les quatre états
+## Les états
 
 | État | Quand |
 | --- | --- |
 | **Trafic normal** | Aucun message sur la ligne |
-| **Information** | Des messages, aucun de sévérité « perturbation » |
+| **Information** | Des messages, aucun de sévérité « perturbation » ; une panne d'ascenseur ou d'escalier mécanique en reste là |
 | **Trafic perturbé** | Au moins un message de sévérité « perturbation » |
-| **Trafic interrompu** | Au moins un message dont l'effet est `NO_SERVICE` |
+| **Trafic interrompu** | Une perturbation dont l'effet est `NO_SERVICE`, ou de catégorie `interrupted` |
+| **Interruption partielle** | Interrompu, alors qu'un passage de la ligne suivi en temps réel roule encore à l'un de vos arrêts : l'interruption ne vise qu'un tronçon |
+| **État inconnu** | Les messages de la ligne n'ont pas pu être récupérés, et aucun n'est en cache : la carte ne conclut pas « Trafic normal » |
 
-Un clic sur une ligne qui a des messages les déplie.
+Quand l'intégration publie elle-même l'état (`traffic_status`, contrat v1),
+c'est le sien qui s'affiche.
+
+Un clic sur une ligne qui a des messages les déplie : cinq au plus, puis
+« Afficher les N autres messages ». Une ligne sans message n'est pas un
+bouton.
 
 Les lignes viennent de l'attribut `lines` du capteur ; s'il manque (version
 ancienne de l'intégration, entité restaurée), la carte les retrouve dans les
@@ -20,9 +27,10 @@ départs.
 
 ## Arrêt introuvable ou indisponible
 
-Un arrêt introuvable (*Arrêt introuvable : …*) ou dont les données sont
+Un arrêt introuvable (*Arrêt introuvable : …*), dont les données sont
 indisponibles (*« arrêt » : données PRIM indisponibles, ses lignes ne sont
-pas affichées*) est signalé en tête de carte. La carte ne conclut jamais
+pas affichées*) ou dont l'interrogation est suspendue (*« arrêt » :
+interrogation suspendue…*) est signalé en tête de carte. La carte ne conclut jamais
 « Trafic normal » ni « Aucun incident sur vos lignes » à sa place : les
 lignes des autres arrêts restent affichées, celles-là non.
 
@@ -47,4 +55,4 @@ hide_normal: true
 ```
 
 Avec `hide_normal`, la carte affiche « Aucun incident sur vos lignes » quand
-tout roule.
+tout roule. Une ligne dont l'état est inconnu n'est pas masquée.

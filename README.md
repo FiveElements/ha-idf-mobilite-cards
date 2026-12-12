@@ -19,11 +19,18 @@ l'intégration **[Île-de-France Mobilités](https://github.com/FiveElements/ha-
 
 - 🚉 **[Prochains départs](https://fiveelements.github.io/ha-idf-mobilite-cards/cartes/tableau-des-departs/)** — le tableau d'un
   écran en station : pictogramme de ligne, destination, voie, minutes
-  restantes, retard, messages trafic dépliables ;
+  restantes, retard, lignes touchées par un message trafic, « partir dans »
+  à pied ;
 - 🚦 **[État du trafic](https://fiveelements.github.io/ha-idf-mobilite-cards/cartes/etat-du-trafic/)** — une ligne par
-  ligne desservie : trafic normal, information, perturbé ou interrompu ;
+  ligne desservie : trafic normal, information, perturbé, interrompu ou
+  état inconnu ;
 - ⏱️ **[Prochain passage](https://fiveelements.github.io/ha-idf-mobilite-cards/cartes/prochain-passage/)** — une tuile
-  compacte, filtrée sur une ligne ou une destination.
+  compacte, filtrée sur une ligne ou une destination, avec l'heure à
+  laquelle partir à pied.
+
+Les cartes signalent des horaires qui ne sont plus actualisés (quai en échec,
+relevé ancien) et une interrogation suspendue, plutôt que de les faire passer
+pour du temps réel.
 
 ![Aperçu des trois cartes](docs/assets/apercu.svg)
 
@@ -62,7 +69,12 @@ Les options de chaque carte sont décrites dans la
 Elles **lisent** les capteurs de l'intégration et n'appellent aucun service :
 aucune requête PRIM ne part d'un tableau de bord. Les données s'actualisent au
 rythme de l'intégration ; seul le compte à rebours est recalculé dans le
-navigateur, toutes les 15 secondes à partir de chaque changement de minute.
+navigateur, à chaque quart de minute de l'heure murale.
+
+Elles lisent toutes les versions de l'intégration : les clés ajoutées par le
+contrat d'attributs v1 (`contract_version`, `running`, `leave_at`,
+`traffic_status`, `polling`, `walk`, `category`, `scope`) sont
+facultatives, et la carte retombe sur sa propre logique quand elles manquent.
 
 ## Licence
 
