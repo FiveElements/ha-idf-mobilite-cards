@@ -61,8 +61,8 @@ Les options de chaque carte sont décrites dans la
 
 Elles **lisent** les capteurs de l'intégration et n'appellent aucun service :
 aucune requête PRIM ne part d'un tableau de bord. Les données s'actualisent au
-rythme de l'intégration ; seul le compte à rebours est recalculé toutes les
-15 secondes dans le navigateur.
+rythme de l'intégration ; seul le compte à rebours est recalculé dans le
+navigateur, toutes les 15 secondes à partir de chaque changement de minute.
 
 ## Licence
 

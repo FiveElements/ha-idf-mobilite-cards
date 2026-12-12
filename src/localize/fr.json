@@ -51,12 +51,14 @@
     "description": "État du trafic des lignes de vos arrêts.",
     "title": "État du trafic",
     "no_line": "Aucune ligne connue pour ces arrêts",
-    "no_incident": "Aucun incident sur vos lignes"
+    "no_incident": "Aucun incident sur vos lignes",
+    "stop_unavailable": "{name} : données PRIM indisponibles, ses lignes ne sont pas affichées"
   },
   "next": {
     "name": "IDF Mobilités — Prochain passage",
     "description": "Tuile compacte du prochain passage d'une ligne.",
-    "no_departure": "Aucun passage prévu"
+    "no_departure": "Aucun passage prévu",
+    "device_list": "La tuile suit un seul arrêt : « device_id » doit être un appareil, pas une liste. La carte utilise le premier de la liste."
   },
   "editor": {
     "device_id": "Arrêt (appareil Île-de-France Mobilités)",

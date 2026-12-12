@@ -91,6 +91,38 @@ describe('carte tableau des départs', () => {
     expect(delay?.getAttribute('title')).toBe('Prévu à 10:04');
   });
 
+  it('masque les passages partis depuis plus d’une minute', async () => {
+    const el = await mount({
+      departures: [
+        dep('m14', -3, { destination: 'Parti' }),
+        dep('m14', -1, { destination: 'Juste là' }),
+        dep('t3a', 6, { destination: 'Plus tard' }),
+      ],
+    });
+    const dests = $$(el, '.dest').map((e) => e.textContent?.trim());
+    expect(dests).toEqual(['Juste là', 'Plus tard']);
+    expect($(el, '.time.now')?.textContent).toContain("À l'approche");
+  });
+
+  it('device_id prime sur une entité explicite restée dans le YAML', async () => {
+    const h = makeHass([
+      stop({ stop_name: 'Châtelet - Les Halles' }),
+      {
+        entity_id: 'sensor.arret_demo_b_prochain_depart',
+        device: 'dev_gare_de_lyon',
+        attributes: stopAttributes({ stop_name: 'Gare de Lyon' }),
+      },
+    ]);
+    const el = await mountCard(
+      'idf-mobilite-board-card',
+      { device_id: ['dev_gare_de_lyon'], entity: A },
+      h
+    );
+    expect($$(el, '.stop-head')).toHaveLength(1);
+    expect($(el, '.stop-head span')?.textContent).toBe('Gare de Lyon');
+    expect(el.getCardSize()).toBe(6);
+  });
+
   it('dit quand aucun départ n’est prévu', async () => {
     const el = await mount({ departures: [] });
     expect(text(el)).toContain('Aucun départ prévu');

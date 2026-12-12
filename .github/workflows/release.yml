@@ -12,10 +12,62 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
+      # Créer la publication et y joindre le bundle.
       contents: write
+      # Lire les vérifications du commit tagué.
+      checks: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # L'historique complet, pour vérifier que le commit est sur main.
+          fetch-depth: 0
+          # Le jeton ne reste pas dans .git/config : `npm ci` exécute les
+          # scripts d'installation de toutes les dépendances, et une dépendance
+          # compromise pourrait sinon s'en servir pour pousser ou publier.
+          persist-credentials: false
+
+      # Le tag est la seule version : il doit avoir la forme vX.Y.Z, puisque
+      # HACS et la console l'affichent tel quel.
+      - name: Vérifier le format du tag
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Le tag $GITHUB_REF_NAME n'a pas la forme vX.Y.Z"; exit 1
+          fi
+
+      # Un tag posé sur un commit rouge ou hors de main partirait tout droit
+      # chez les utilisateurs de HACS. Ce sont les vérifications exigées par la
+      # règle de main, qui tournent aussi sur un push vers main.
+      - name: Exiger main et des vérifications vertes sur le commit tagué
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          REQUIRED: '["build","hacs","Analyse (javascript-typescript)","Analyse (actions)"]'
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME n'est pas sur main"; exit 1
+          fi
+          want=$(echo "$REQUIRED" | jq length)
+          for _ in $(seq 60); do
+            runs=$(gh api --paginate "repos/$REPO/commits/$SHA/check-runs" \
+              --jq ".check_runs[] | select(.name | IN($REQUIRED[])) | \"\(.name)=\(.conclusion)\"" \
+              | sort -u)
+            if echo "$runs" | grep -Eq '=(failure|cancelled|timed_out|action_required)$'; then
+              echo "$runs"; echo "::error::Une vérification exigée a échoué"; exit 1
+            fi
+            # Deux jobs s'appellent `build` (validate.yml et docs.yml) : on
+            # attend que TOUS les runs retenus aient conclu, pas seulement le
+            # premier de chaque nom.
+            ok=$(echo "$runs" | grep '=success$' | cut -d= -f1 | sort -u | grep -c . || true)
+            if ! echo "$runs" | grep -q '=null$' && [ "$ok" -ge "$want" ]; then
+              echo "$runs"; exit 0
+            fi
+            sleep 20
+          done
+          echo "$runs"; echo "::error::Les vérifications n'ont pas fini en 20 min"; exit 1
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -24,13 +76,17 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
-      - name: Vérifier que le bundle n'est pas vide et contient les cartes
+      # Le tag est injecté dans le bundle (`define` dans vite.config.ts) :
+      # aucun fichier du dépôt ne porte de numéro à tenir à jour.
+      - name: Construire le bundle à la version du tag
+        run: CARDS_VERSION="${GITHUB_REF_NAME#v}" npm run build
+      - name: Vérifier que le bundle n'est pas vide, contient les cartes et la version
         run: |
           test -s dist/idf-mobilite-cards.js
           grep -q 'idf-mobilite-board-card' dist/idf-mobilite-cards.js
           grep -q 'idf-mobilite-traffic-card' dist/idf-mobilite-cards.js
           grep -q 'idf-mobilite-next-card' dist/idf-mobilite-cards.js
+          grep -qF "\"${GITHUB_REF_NAME#v}\"" dist/idf-mobilite-cards.js
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: dist/idf-mobilite-cards.js

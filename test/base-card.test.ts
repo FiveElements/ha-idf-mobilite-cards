@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TICK_MS } from '../src/core/base-card';
+import { TICK_MS, msToNextMinute } from '../src/core/base-card';
 import { makeHass } from './fixtures/hass';
 import { dep, stopAttributes } from './fixtures/data';
 import { $, $$, click, mountCard, text } from './fixtures/mount';
@@ -118,12 +118,54 @@ describe('socle des cartes', () => {
       timers: true,
     });
     expect($(el, '.time')?.textContent).toContain('5');
-    vi.advanceTimersByTime(TICK_MS * 8); // deux minutes
+    // NOW tombe pile sur une minute : le premier délai dure une minute
+    // entière, puis l'intervalle de 15 s prend le relais.
+    vi.advanceTimersByTime(60_000 + TICK_MS * 4); // deux minutes
     await el.updateComplete;
     expect($(el, '.time')?.textContent).toContain('3');
     expect(vi.getTimerCount()).toBe(1);
     el.remove();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('msToNextMinute mène au prochain changement de minute', () => {
+    expect(msToNextMinute(Date.UTC(2026, 11, 12, 9, 0, 45))).toBe(15_000);
+    expect(msToNextMinute(Date.UTC(2026, 11, 12, 9, 0, 0))).toBe(60_000);
+  });
+
+  it('l’horloge change à la minute pile, pas jusqu’à 15 s plus tard', async () => {
+    const el = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, hass(), {
+      timers: true,
+    });
+    expect($(el, '.clock-now')?.textContent).toBe('10:00');
+    // Rattache la carte à 10:00:50 : la minuterie doit viser 10:01:00.
+    el.remove();
+    vi.setSystemTime(Date.now() + 50_000);
+    document.body.appendChild(el);
+    vi.advanceTimersByTime(9_999);
+    await el.updateComplete;
+    expect($(el, '.clock-now')?.textContent).toBe('10:00');
+    vi.advanceTimersByTime(1);
+    await el.updateComplete;
+    expect($(el, '.clock-now')?.textContent).toBe('10:01');
+    el.remove();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('repeint quand le fuseau préféré change (locale ou config)', async () => {
+    const h = hass({ departures: [dep('m14', 75)] });
+    const el = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, h);
+    expect($(el, '.clock-now')?.textContent).toBe('10:00');
+    el.hass = { ...h, config: { time_zone: 'UTC' } };
+    await el.updateComplete;
+    expect($(el, '.clock-now')?.textContent).toBe('09:00');
+    el.hass = {
+      ...h,
+      config: { time_zone: 'UTC' },
+      locale: { language: 'fr', time_zone: 'Asia/Tokyo' },
+    };
+    await el.updateComplete;
+    expect($(el, '.clock-now')?.textContent).toBe('18:00');
   });
 
   it('repeint au retour d’un onglet masqué', async () => {

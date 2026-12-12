@@ -5,9 +5,14 @@ name: Dependabot
 # exigées par la règle de `main` sont vertes (`build`, `hacs` et les deux
 # analyses CodeQL). Sans cette règle, `--auto` fusionnerait sur-le-champ.
 #
-# Une seule exception : une montée MAJEURE de `lit`. C'est la seule
-# dépendance d'exécution, elle part dans le bundle que les utilisateurs
-# installent, et une majeure se lit avant de partir.
+# Les montées MAJEURES ne sont jamais fusionnées seules, quelle que soit la
+# dépendance : une majeure change une interface (une action, l'outillage, ou
+# `lit`, qui part dans le bundle que les utilisateurs installent) et se lit
+# avant de partir.
+#
+# La garde porte sur l'auteur de la demande ET sur l'acteur de l'évènement :
+# si un humain pousse un commit sur la branche de Dependabot, l'acteur n'est
+# plus Dependabot et rien n'est armé pour ce commit.
 #
 # Le titre de Dependabot est en anglais ; le sujet du commit de fusion est
 # réécrit en français, puisque c'est lui qui reste dans l'historique.
@@ -20,7 +25,9 @@ permissions:
 
 jobs:
   fusion-auto:
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -28,9 +35,8 @@ jobs:
     steps:
       - id: meta
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-      - if: >-
-          !(contains(format(', {0}, ', steps.meta.outputs.dependency-names), ', lit, ')
-          && steps.meta.outputs.update-type == 'version-update:semver-major')
+      # Pour une demande groupée, update-type est la plus forte des montées.
+      - if: steps.meta.outputs.update-type != 'version-update:semver-major'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}

@@ -29,13 +29,33 @@ export function configuredEntities(config: IdfCardConfig): string[] {
  * « introuvable ».
  */
 export function stopEntityOfDevice(hass: HomeAssistant, deviceId: string): string | undefined {
-  return Object.values(hass.entities).find(
-    (e) =>
-      e.device_id === deviceId &&
-      e.platform === PLATFORM &&
-      e.translation_key === STOP_KEY &&
-      e.entity_id.startsWith('sensor.')
-  )?.entity_id;
+  return stopIndex(hass.entities).get(deviceId);
+}
+
+// L'index appareil → capteur, calculé une fois par version du registre.
+// Home Assistant remplace l'objet `hass.entities` quand le registre change,
+// et le garde tel quel sinon : sa référence suffit comme clé. Sans l'index,
+// chaque rendu de chaque carte parcourrait tout le registre, par appareil.
+const indexes = new WeakMap<HomeAssistant['entities'], Map<string, string>>();
+
+function stopIndex(entities: HomeAssistant['entities']): Map<string, string> {
+  let index = indexes.get(entities);
+  if (!index) {
+    index = new Map();
+    for (const e of Object.values(entities)) {
+      if (
+        e.device_id &&
+        e.platform === PLATFORM &&
+        e.translation_key === STOP_KEY &&
+        e.entity_id.startsWith('sensor.') &&
+        !index.has(e.device_id)
+      ) {
+        index.set(e.device_id, e.entity_id);
+      }
+    }
+    indexes.set(entities, index);
+  }
+  return index;
 }
 
 /** Le premier appareil d'arrêt du registre : sert à pré-remplir une carte neuve. */
@@ -53,16 +73,24 @@ const stripSuffix = (name: string): string =>
   name.replace(/\s*(?:[-–—:]\s*)?(?:Prochain départ|Next departure)$/i, '').trim();
 
 /**
- * Résout la configuration en une liste d'arrêts, dans l'ordre : identifiants
- * explicites d'abord, appareils ensuite, sans doublon.
+ * Résout la configuration en une liste d'arrêts, sans doublon.
+ *
+ * `device_id`, s'il est renseigné, prime : `entity` et `entities` sont
+ * alors ignorés. L'éditeur visuel ne montre que l'appareil ; si une surcharge
+ * YAML oubliée passait devant, changer d'arrêt dans l'éditeur resterait sans
+ * effet, sans rien qui dise pourquoi. Les identifiants explicites ne servent
+ * que sans appareil.
  */
 export function resolveStops(hass: HomeAssistant, config: IdfCardConfig): StopView[] {
   const refs: { ref: string; entityId: string | undefined; deviceId: string | undefined }[] = [];
-  for (const id of configuredEntities(config)) {
-    refs.push({ ref: id, entityId: id, deviceId: hass.entities[id]?.device_id });
-  }
-  for (const dev of configuredDevices(config)) {
+  const devices = configuredDevices(config);
+  for (const dev of devices) {
     refs.push({ ref: dev, entityId: stopEntityOfDevice(hass, dev), deviceId: dev });
+  }
+  if (devices.length === 0) {
+    for (const id of configuredEntities(config)) {
+      refs.push({ ref: id, entityId: id, deviceId: hass.entities[id]?.device_id });
+    }
   }
 
   const seen = new Set<string>();

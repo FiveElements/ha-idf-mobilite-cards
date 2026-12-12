@@ -54,8 +54,28 @@ export function minutesUntil(iso: string | null, now: number): number | undefine
   return Math.floor((at - now) / 60000);
 }
 
-/** Les statuts qui remplacent l'horaire par un libellé. */
+/**
+ * Les statuts qui remplacent l'horaire par un libellé. Ce sont aussi les
+ * passages qu'on ne peut plus prendre : la tuile les saute (`isRunning`).
+ */
 const STATUS_WITH_LABEL = new Set(['cancelled', 'departed', 'missed', 'notExpected']);
+
+/** Vrai si le passage peut encore se prendre : ni supprimé, ni parti, ni manqué, ni non desservi. */
+export const isRunning = (dep: Departure): boolean => !STATUS_WITH_LABEL.has(dep.status);
+
+/**
+ * Le passage est parti : son horaire est dépassé de plus d'une minute.
+ *
+ * L'intégration ne retire les passages partis qu'à son rafraîchissement, et
+ * garde ceux d'un arrêt dont tous les quais ont échoué. Entre deux mises à
+ * jour, la carte doit donc les écarter elle-même, sans quoi un passage parti
+ * depuis dix minutes resterait « À l'approche ». Un passage sans horaire
+ * lisible n'est jamais écarté.
+ */
+export function isGone(dep: Departure, now: number): boolean {
+  const m = minutesUntil(dep.expected ?? dep.aimed, now);
+  return m !== undefined && m < -1;
+}
 
 export type TimeKind = 'status' | 'now' | 'clock' | 'minutes' | 'unknown';
 
@@ -74,7 +94,8 @@ export interface TimeLabel {
  * Ce que la colonne « temps » affiche pour un passage :
  *
  * - un statut (supprimé, parti…) prime sur tout horaire ;
- * - « À quai » si le véhicule est à l'arrêt, « À l'approche » à moins d'une minute ;
+ * - « À quai » si le véhicule est à l'arrêt, « À l'approche » de -1 à 0 minute
+ *   (italique atténué s'il n'a pas de suivi temps réel), « Parti » au-delà ;
  * - l'heure à partir de 60 minutes, le nombre de minutes en dessous.
  */
 export function timeLabel(dep: Departure, now: number, timeZone: string): TimeLabel {
@@ -89,8 +110,14 @@ export function timeLabel(dep: Departure, now: number, timeZone: string): TimeLa
   if (m === undefined || iso === null) {
     return { kind: 'unknown', text: t('time.unknown'), theoretical: false, blink: false };
   }
-  if (m <= 0) return { kind: 'now', text: t('time.approaching'), theoretical: false, blink: true };
   const theoretical = !dep.realtime;
+  // Les cartes écartent ces passages (isGone) ; ce repli ne s'affiche que si
+  // un appelant oublie de le faire, et ne ment pas.
+  if (m < -1)
+    return { kind: 'status', text: t('status.departed'), theoretical: false, blink: false };
+  // Un passage théorique garde son italique jusqu'au bout : c'est au moment
+  // du départ que l'usager doit savoir qu'aucun véhicule n'est suivi.
+  if (m <= 0) return { kind: 'now', text: t('time.approaching'), theoretical, blink: true };
   if (m >= 60)
     return { kind: 'clock', text: formatClock(iso, timeZone), theoretical, blink: false };
   return {

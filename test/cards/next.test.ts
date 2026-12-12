@@ -88,6 +88,48 @@ describe('tuile prochain passage', () => {
     expect(text(missing)).toContain('Arrêt introuvable : dev_vide');
   });
 
+  it('saute les passages supprimés, partis ou dépassés, comme le capteur', async () => {
+    const el = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet', count: 4 },
+      hass({
+        departures: [
+          dep('m14', -5, { destination: 'Parti depuis longtemps' }),
+          dep('t3a', 1, { status: 'cancelled', destination: 'Supprimé' }),
+          dep('t3a', 2, { status: 'departed', destination: 'Déjà parti' }),
+          dep('m14', 4, { destination: 'Olympiades' }),
+        ],
+        messages: [msg(['t3a'], { effect: 'NO_SERVICE' })],
+      })
+    );
+    const rows = $$(el, '.nrow');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toContain('Olympiades');
+    // Le pictogramme et l'alerte suivent le premier passage qu'on peut prendre.
+    expect($(el, '.lp.metro')?.textContent?.trim()).toBe('14');
+    expect($(el, '.alert')).toBeNull();
+  });
+
+  it('une liste d’appareils est ramenée au premier', async () => {
+    const el = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: ['dev_chatelet', 'dev_gare_de_lyon'] },
+      hass({ departures: DEPS })
+    );
+    expect($(el, '.name')?.textContent).toBe('Châtelet - Les Halles');
+    const empty = await mountCard('idf-mobilite-next-card', { device_id: [] }, hass());
+    expect(text(empty)).toContain("Choisissez un arrêt dans l'éditeur de la carte.");
+  });
+
+  it('l’éditeur visuel refuse une liste et explique pourquoi', () => {
+    const assertConfig = IdfMobiliteNextCard.getConfigForm().assertConfig;
+    if (!assertConfig) throw new Error('assertConfig absent');
+    expect(() => assertConfig({ type: 'x', device_id: ['dev_chatelet'] })).toThrow(
+      'La tuile suit un seul arrêt'
+    );
+    expect(() => assertConfig({ type: 'x', device_id: 'dev_chatelet' })).not.toThrow();
+  });
+
   it('stub, taille, grille et formulaire à appareil unique', () => {
     expect(IdfMobiliteNextCard.getStubConfig(hass())).toEqual({
       device_id: 'dev_chatelet',

@@ -14,12 +14,24 @@ arrêts, sans doublon, triées métro, RER et train, tram, bus.
 
 Un clic sur une ligne qui a des messages les déplie.
 
+Les lignes viennent de l'attribut `lines` du capteur ; s'il manque (version
+ancienne de l'intégration, entité restaurée), la carte les retrouve dans les
+départs.
+
+## Arrêt introuvable ou indisponible
+
+Un arrêt introuvable (*Arrêt introuvable : …*) ou dont les données sont
+indisponibles (*« arrêt » : données PRIM indisponibles, ses lignes ne sont
+pas affichées*) est signalé en tête de carte. La carte ne conclut jamais
+« Trafic normal » ni « Aucun incident sur vos lignes » à sa place : les
+lignes des autres arrêts restent affichées, celles-là non.
+
 ## Options
 
 | Option | Type | Défaut | Rôle |
 | --- | --- | --- | --- |
 | `device_id` | appareil ou liste d'appareils | — | Les arrêts dont suivre les lignes |
-| `entity` / `entities` | identifiant(s) | — | Surcharge : capteur(s) « Prochain départ » explicites |
+| `entity` / `entities` | identifiant(s) | — | Capteur(s) « Prochain départ » explicites, utilisés seulement sans `device_id` |
 | `title` | texte | « État du trafic » | Titre ; une chaîne vide le masque |
 | `theme` | `dark` \| `light` \| `ha` | `dark` | Voir [Le style IDFM](../style-idfm.md) |
 | `hide_normal` | booléen | `false` | Masque les lignes sans incident |

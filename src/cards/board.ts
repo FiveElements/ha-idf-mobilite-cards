@@ -1,7 +1,7 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { t, tn } from '../localize';
 import { IdfBaseCard } from '../core/base-card';
-import { boardRows, clampInt, type BoardRow, type Layout } from '../core/departures';
+import { boardRows, clampInt, upcoming, type BoardRow, type Layout } from '../core/departures';
 import {
   boolField,
   configForm,
@@ -13,7 +13,7 @@ import {
   type ConfigForm,
 } from '../core/editor';
 import type { HomeAssistant } from '../core/ha-types';
-import { configuredDevices, firstStopDevice } from '../core/resolve';
+import { configuredDevices, configuredEntities, firstStopDevice } from '../core/resolve';
 import { trafficStatus } from '../core/traffic';
 import type { IdfCardConfig, RenderCtx, StopView, TrafficMessage } from '../core/types';
 import { messageList, notice, picto, timeCell } from '../core/ui/parts';
@@ -150,8 +150,8 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
   override getCardSize(): number {
     const config = this.config;
     if (!config) return 3;
-    const stops =
-      configuredDevices(config).length + (config.entities?.length ?? 0) + (config.entity ? 1 : 0);
+    // Même règle que la résolution : les appareils, s'il y en a, priment.
+    const stops = configuredDevices(config).length || configuredEntities(config).length;
     return 2 + Math.max(1, stops) * 4;
   }
 
@@ -175,7 +175,7 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
     const c = ctx.config;
     const layout: Layout = c.layout === 'list' ? 'list' : 'grouped';
     const rows = boardRows(
-      data.departures,
+      upcoming(data.departures, ctx.now),
       layout,
       clampInt(c.max_departures, 1, 30, 8),
       clampInt(c.times_per_row, 1, 4, 2)

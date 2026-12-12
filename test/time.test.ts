@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { delayOf, formatClock, minutesUntil, resolveTimeZone, timeLabel } from '../src/core/time';
+import {
+  delayOf,
+  formatClock,
+  isGone,
+  isRunning,
+  minutesUntil,
+  resolveTimeZone,
+  timeLabel,
+} from '../src/core/time';
 import { parseDeparture } from '../src/core/parse';
 import { NOW, dep, inMinutes } from './fixtures/data';
 
 const TZ = 'Europe/Paris';
+const goneAt = (minutes: number, extra: Record<string, unknown> = {}) =>
+  isGone(parseDeparture(dep('m14', minutes, extra)), NOW);
 const label = (raw: Record<string, unknown>) => timeLabel(parseDeparture(raw), NOW, TZ);
 
 describe('fuseau horaire', () => {
@@ -69,9 +79,32 @@ describe('formats de temps', () => {
     expect(label(dep('rerB', 3, { status: 'arrived' })).text).toBe('À quai');
   });
 
-  it("« À l'approche » à moins d'une minute", () => {
+  it("« À l'approche » de -1 à 0 minute, « Parti » au-delà", () => {
     expect(label(dep('rerB', 0))).toMatchObject({ kind: 'now', text: "À l'approche", blink: true });
-    expect(label(dep('rerB', -2)).text).toBe("À l'approche");
+    expect(label(dep('rerB', -1))).toMatchObject({ kind: 'now', text: "À l'approche" });
+    expect(label(dep('rerB', -2))).toMatchObject({ kind: 'status', text: 'Parti', blink: false });
+  });
+
+  it("« À l'approche » garde l'aspect théorique sans suivi temps réel", () => {
+    expect(label(dep('bus', 0, { realtime: false }))).toMatchObject({
+      kind: 'now',
+      theoretical: true,
+    });
+    expect(label(dep('bus', 0)).theoretical).toBe(false);
+  });
+
+  it('isGone : parti au-delà d’une minute dépassée, jamais sans horaire', () => {
+    expect(goneAt(-1)).toBe(false);
+    expect(goneAt(-2)).toBe(true);
+    expect(goneAt(-2, { expected: null, aimed: inMinutes(3) })).toBe(false);
+    expect(goneAt(0, { expected: null, aimed: null })).toBe(false);
+  });
+
+  it('isRunning écarte supprimé, parti, manqué et non desservi', () => {
+    for (const status of ['cancelled', 'departed', 'missed', 'notExpected']) {
+      expect(isRunning(parseDeparture(dep('m14', 5, { status }))), status).toBe(false);
+    }
+    expect(isRunning(parseDeparture(dep('m14', 5)))).toBe(true);
   });
 
   it('un statut remplace l’horaire', () => {

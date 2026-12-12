@@ -57,7 +57,10 @@ services → Appareils*, dans l'adresse de la page de l'appareil. Pour une
 configuration avancée, `entity` ou `entities` acceptent aussi
 directement le capteur « Prochain départ »
 (`sensor.arret_demo_prochain_depart` dans les exemples, identifiant
-fictif).
+fictif). Ils ne servent que **sans** `device_id` : dès qu'un appareil est
+renseigné, il prime, et `entity` / `entities` sont ignorés. Ainsi, choisir
+un autre arrêt dans l'éditeur visuel prend toujours effet, même si le YAML
+garde une ancienne surcharge.
 
 ## Ce qui s'affiche quand ça ne va pas
 
@@ -65,7 +68,7 @@ fictif).
 | --- | --- |
 | *Choisissez un arrêt dans l'éditeur de la carte.* | Aucun `device_id` ni `entity` configuré |
 | *Arrêt introuvable : …* | L'appareil n'a pas de capteur « Prochain départ », ou l'identifiant explicite n'existe pas |
-| *Données PRIM indisponibles* | Le capteur existe mais est indisponible (intégration en cours de chargement, API injoignable) |
+| *Données PRIM indisponibles* | Le capteur existe mais est indisponible (intégration en cours de chargement, API injoignable) ; la carte trafic l'écrit sous la forme *« arrêt » : données PRIM indisponibles…* |
 | *Aucun départ prévu* | Les données sont là, la liste est vide (fin de service) |
 
 ## Licence
