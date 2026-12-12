@@ -11,14 +11,16 @@ arrêts, sans doublon, triées métro, RER et train, tram, bus.
 | **Information** | Des messages, aucun de sévérité « perturbation » ; une panne d'ascenseur ou d'escalier mécanique en reste là |
 | **Trafic perturbé** | Au moins un message de sévérité « perturbation » |
 | **Trafic interrompu** | Une perturbation dont l'effet est `NO_SERVICE`, ou de catégorie `interrupted` |
-| **Interruption partielle** | Interrompu, alors qu'un passage de la ligne suivi en temps réel roule encore à l'un de vos arrêts : l'interruption ne vise qu'un tronçon |
+| **Interruption partielle** | Interrompu, alors qu'un passage à venir de la ligne suivi en temps réel roule encore à l'un de vos arrêts (hors quai en échec) : l'interruption ne vise qu'un tronçon |
 | **État inconnu** | Les messages de la ligne n'ont pas pu être récupérés, et aucun n'est en cache : la carte ne conclut pas « Trafic normal » |
 
 Quand l'intégration publie elle-même l'état (`traffic_status`, contrat v1),
-c'est le sien qui s'affiche.
+c'est le sien qui s'affiche, sauf un « interrompu » qu'aucun message de la
+ligne n'interrompt au sens ci-dessus (une panne d'ascenseur, par exemple) :
+l'état est alors déduit des messages.
 
 Un clic sur une ligne qui a des messages les déplie : cinq au plus, puis
-« Afficher les N autres messages ». Une ligne sans message n'est pas un
+« Afficher les N autres messages », qui devient « Afficher moins ». Une ligne sans message n'est pas un
 bouton.
 
 Les lignes viennent de l'attribut `lines` du capteur ; s'il manque (version
@@ -30,7 +32,8 @@ départs.
 Un arrêt introuvable (*Arrêt introuvable : …*), dont les données sont
 indisponibles (*« arrêt » : données PRIM indisponibles, ses lignes ne sont
 pas affichées*) ou dont l'interrogation est suspendue (*« arrêt » :
-interrogation suspendue…*) est signalé en tête de carte. La carte ne conclut jamais
+interrogation suspendue…*) est signalé en tête de carte, comme un relevé
+périmé (*Données de 09:52 : mise à jour en échec*). La carte ne conclut jamais
 « Trafic normal » ni « Aucun incident sur vos lignes » à sa place : les
 lignes des autres arrêts restent affichées, celles-là non.
 

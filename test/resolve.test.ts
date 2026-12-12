@@ -37,6 +37,21 @@ describe('résolution des arrêts', () => {
     expect(stopEntityOfDevice(hass(), 'dev_vide')).toBeUndefined();
   });
 
+  it("un appareil de l'intégration sans capteur « Prochain départ » n'a pas d'arrêt", () => {
+    // Le même registre porte un appareil complet : seul celui qui n'a qu'un
+    // capteur d'une autre clé de traduction reste sans arrêt.
+    const h = makeHass([
+      {
+        entity_id: 'sensor.arret_demo_b_minutes',
+        device: 'dev_gare_de_lyon',
+        translation_key: 'minutes_until_next',
+      },
+      { entity_id: A, device: 'dev_chatelet', attributes: stopAttributes() },
+    ]);
+    expect(stopEntityOfDevice(h, 'dev_chatelet')).toBe(A);
+    expect(stopEntityOfDevice(h, 'dev_gare_de_lyon')).toBeUndefined();
+  });
+
   it('accepte un appareil seul ou une liste', () => {
     expect(configuredDevices({ type: 'x', device_id: 'dev_chatelet' })).toEqual(['dev_chatelet']);
     expect(configuredDevices({ type: 'x', device_id: ['a', '', 'b'] })).toEqual(['a', 'b']);
@@ -188,5 +203,42 @@ describe('identifiant explicite d’un autre capteur', () => {
       entities: ['sensor.autre', 'sensor.arret_demo_c', 'sensor.arret_demo_d'],
     });
     expect(stops.map((s) => s.status)).toEqual(['missing', 'ok', 'unavailable']);
+  });
+
+  it('hors registre et à « unknown », les attributs décident encore', () => {
+    const h = makeHass([
+      { entity_id: 'sensor.autre', unregistered: true, state: 'unknown', attributes: {} },
+      {
+        entity_id: 'sensor.arret_demo_c',
+        unregistered: true,
+        state: 'unknown',
+        attributes: stopAttributes(),
+      },
+    ]);
+    const stops = resolveStops(h, { type: 'x', entities: ['sensor.autre', 'sensor.arret_demo_c'] });
+    expect(stops.map((s) => s.status)).toEqual(['missing', 'ok']);
+  });
+
+  it('un identifiant hérité d’Object est introuvable, sans lever', () => {
+    const stops = resolveStops(hass(), {
+      type: 'x',
+      entities: ['constructor', '__proto__', 'toString', A],
+    });
+    expect(stops.map((s) => s.status)).toEqual(['missing', 'missing', 'missing', 'ok']);
+  });
+
+  it('des attributs qui ne sont pas un objet ne font pas lever la résolution', () => {
+    const h = hass();
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- le test fournit exprès des attributs absents, ce que le type interdit.
+    h.states[A] = { ...h.states[A]!, attributes: undefined as unknown as Record<string, unknown> };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- idem, une chaîne à la place de l'objet.
+    h.states[B] = { ...h.states[B]!, attributes: 'x' as unknown as Record<string, unknown> };
+    expect(
+      resolveStops(h, { type: 'x', device_id: ['dev_chatelet', 'dev_gare_de_lyon'] }).map(
+        (s) => s.status
+      )
+    ).toEqual(['unavailable', 'unavailable']);
+    // Le registre dit que c'est bien le capteur : il existe, sans état exploitable.
+    expect(resolveStops(h, { type: 'x', entity: A })[0]?.status).toBe('unavailable');
   });
 });

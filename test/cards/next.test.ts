@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { IdfMobiliteNextCard } from '../../src/cards/next';
 import { makeHass } from '../fixtures/hass';
-import { dep, inMinutes, msg, stopAttributes } from '../fixtures/data';
+import { LINES, dep, inMinutes, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, mountCard, text } from '../fixtures/mount';
 
 const A = 'sensor.arret_demo_prochain_depart';
@@ -110,7 +110,21 @@ describe('tuile prochain passage', () => {
     );
     expect(text(un)).toContain('Données PRIM indisponibles');
     const missing = await mountCard('idf-mobilite-next-card', { device_id: 'dev_vide' }, hass());
-    expect(text(missing)).toContain('Arrêt introuvable : dev_vide');
+    // Le nom de l'appareil, pas son identifiant interne.
+    expect(text(missing)).toContain('Arrêt introuvable : Appareil sans capteur');
+    expect(text(missing)).not.toContain('dev_vide');
+  });
+
+  it('l’alerte lit l’état publié de la ligne (lines[].traffic_status)', async () => {
+    const el = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({
+        departures: [dep('t3a', 2)],
+        lines: [{ ...LINES.t3a, traffic_status: 'warn' }],
+      })
+    );
+    expect($(el, '.alert.warn')?.getAttribute('aria-label')).toBe('Trafic perturbé');
   });
 
   it('saute les passages supprimés, partis ou dépassés, comme le capteur', async () => {

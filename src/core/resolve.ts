@@ -1,5 +1,5 @@
 import type { EntityRegistryDisplayEntry, HassEntity, HomeAssistant } from './ha-types';
-import { parseStop, str } from './parse';
+import { isRecord, parseStop, str } from './parse';
 import type { IdfCardConfig, StopView } from './types';
 
 export const PLATFORM = 'idf_mobilite';
@@ -67,6 +67,14 @@ export function firstStopDevice(hass: HomeAssistant | undefined): string | undef
   return Object.values(hass.entities).find(isStopEntry)?.device_id;
 }
 
+/**
+ * Une entrée propre d'un registre, jamais une propriété héritée : un
+ * identifiant `constructor` ou `__proto__` venu du YAML doit être
+ * « introuvable », pas une fonction d'`Object`.
+ */
+const own = <T>(record: Record<string, T>, id: string): T | undefined =>
+  Object.hasOwn(record, id) ? record[id] : undefined;
+
 const firstFilled = (...values: (string | null | undefined)[]): string | undefined =>
   values.find((v): v is string => typeof v === 'string' && v.trim() !== '');
 
@@ -75,7 +83,9 @@ const firstFilled = (...values: (string | null | undefined)[]): string | undefin
  * Le registre le dit s'il connaît l'entité ; sinon ses attributs
  * (`idf_mobilite`, que publie l'intégration, ou `departures`). Sans ce
  * contrôle, `entity: sensor.…_minutes_until_next` deviendrait en silence
- * « Aucun départ prévu » au lieu de « Arrêt introuvable ».
+ * « Aucun départ prévu » au lieu de « Arrêt introuvable ». Hors registre,
+ * seul `unavailable` dispense des attributs : un capteur à `unknown` garde
+ * les siens.
  */
 function isStopEntity(
   entry: EntityRegistryDisplayEntry | undefined,
@@ -84,8 +94,9 @@ function isStopEntity(
   if (entry?.platform !== undefined || entry?.translation_key !== undefined) {
     return entry.platform === PLATFORM && entry.translation_key === STOP_KEY;
   }
-  if (!entity || ABSENT_STATES.has(entity.state)) return true;
-  return entity.attributes.idf_mobilite === true || 'departures' in entity.attributes;
+  if (!entity || entity.state === 'unavailable') return true;
+  const a = entity.attributes;
+  return isRecord(a) && (a.idf_mobilite === true || Object.hasOwn(a, 'departures'));
 }
 
 const stripSuffix = (name: string): string =>
@@ -118,7 +129,12 @@ export function resolveStops(hass: HomeAssistant, config: IdfCardConfig): StopVi
   }
   if (devices.length === 0) {
     for (const id of configuredEntities(config)) {
-      refs.push({ ref: id, entityId: id, deviceId: hass.entities[id]?.device_id, explicit: true });
+      refs.push({
+        ref: id,
+        entityId: id,
+        deviceId: own(hass.entities, id)?.device_id,
+        explicit: true,
+      });
     }
   }
 
@@ -129,22 +145,18 @@ export function resolveStops(hass: HomeAssistant, config: IdfCardConfig): StopVi
     if (seen.has(key)) continue;
     seen.add(key);
 
-    const device = deviceId ? hass.devices[deviceId] : undefined;
-    const known =
-      entityId !== undefined &&
-      (hass.entities[entityId] !== undefined || hass.states[entityId] !== undefined);
-    if (
-      !entityId ||
-      !known ||
-      (explicit && !isStopEntity(hass.entities[entityId], hass.states[entityId]))
-    ) {
+    const device = deviceId ? own(hass.devices, deviceId) : undefined;
+    const entry = entityId === undefined ? undefined : own(hass.entities, entityId);
+    const entity = entityId === undefined ? undefined : own(hass.states, entityId);
+    if (!entityId || (!entry && !entity) || (explicit && !isStopEntity(entry, entity))) {
       const name = firstFilled(device?.name_by_user, device?.name) ?? ref;
       out.push({ ref, entityId, status: 'missing', pending: false, name, data: undefined });
       continue;
     }
-    const entity = hass.states[entityId];
+    // Des attributs qui ne sont pas un objet : capteur sans état exploitable.
+    const attributes = isRecord(entity?.attributes) ? entity.attributes : undefined;
     const data = entity ? parseStop(entity) : undefined;
-    const friendly = entity ? stripSuffix(str(entity.attributes.friendly_name)) : '';
+    const friendly = attributes ? stripSuffix(str(attributes.friendly_name)) : '';
     // Le nom donné par l'utilisateur à l'appareil d'abord, puis celui de
     // l'arrêt publié par l'intégration.
     const name =
@@ -153,8 +165,9 @@ export function resolveStops(hass: HomeAssistant, config: IdfCardConfig): StopVi
     // qu'aucun départ n'est prévu, et ses attributs restent exploitables.
     const usable =
       entity !== undefined &&
+      attributes !== undefined &&
       entity.state !== 'unavailable' &&
-      !(ABSENT_STATES.has(entity.state) && !('departures' in entity.attributes));
+      !(ABSENT_STATES.has(entity.state) && !Object.hasOwn(attributes, 'departures'));
     out.push({
       ref,
       entityId,

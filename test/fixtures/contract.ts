@@ -99,29 +99,170 @@ export const V01 = {
   device_class: 'timestamp',
 };
 
-/** Forme v1 : les mêmes clés, plus celles du contrat versionné. */
+/**
+ * Forme v1 : écrite en entier, sans rien reprendre de V01. Une clé v0.1 qui
+ * disparaîtrait de la v1 ne serait sinon jamais vue par le test du contrat.
+ *
+ * Elle porte aussi des clés que l'intégration publie déjà sans que les cartes
+ * les lisent (`next_poll`, `walk.margin`, `interest`, `freshness`,
+ * `observed_at`…) : une carte doit les ignorer sans rien changer à son rendu.
+ */
+const V1_LINES = {
+  T9: {
+    line_id: 'C09001',
+    line_name: 'Tramway 9',
+    line_label: 'T9',
+    mode: 'tram',
+    network: 'Tramway',
+    operator: 'Démo',
+    color: '#5B9BD5',
+    text_color: '#000000',
+  },
+  BUS: {
+    line_id: 'C09002',
+    line_name: 'Bus 999',
+    line_label: '999',
+    mode: 'bus',
+    network: 'Bus',
+    operator: 'Démo',
+    color: '#82C8E6',
+    text_color: '#000000',
+  },
+  RER: {
+    line_id: 'C09003',
+    line_name: 'RER Z',
+    line_label: 'RER Z',
+    mode: 'rail',
+    network: 'RER',
+    operator: 'Démo',
+    color: '#5291CE',
+    text_color: '#FFFFFF',
+  },
+};
+
 export const V1 = {
-  ...V01,
+  idf_mobilite: true,
   contract_version: 1,
+  stop_name: 'Gare Démo',
+  commune: 'Ville Démo',
+  monitoring_refs: [QUAY],
+  departures: [
+    {
+      ...V1_LINES.T9,
+      line_ref: 'STIF:Line::C09001:',
+      destination: 'Porte Démo',
+      direction: '',
+      expected: at(2),
+      aimed: at(2),
+      delay: 0,
+      status: 'onTime',
+      realtime: true,
+      platform: null,
+      at_stop: false,
+      mission: null,
+      train_number: null,
+      stop_ref: QUAY,
+      running: true,
+      leave_at: at(-5),
+      observed_at: at(-1),
+    },
+    {
+      ...V1_LINES.BUS,
+      line_ref: 'STIF:Line::C09002:',
+      destination: 'Porte Démo',
+      direction: '',
+      expected: at(4),
+      aimed: at(4),
+      delay: 0,
+      status: 'cancelled',
+      realtime: true,
+      platform: null,
+      at_stop: false,
+      mission: null,
+      train_number: null,
+      stop_ref: QUAY,
+      running: false,
+      leave_at: at(-3),
+      observed_at: at(-1),
+    },
+    {
+      ...V1_LINES.RER,
+      line_ref: 'STIF:Line::C09003:',
+      destination: 'Porte Démo',
+      direction: '',
+      expected: at(9),
+      aimed: at(5),
+      delay: 4,
+      status: 'delayed',
+      realtime: true,
+      platform: '2',
+      at_stop: false,
+      mission: 'ZOZO',
+      train_number: null,
+      stop_ref: QUAY,
+      running: true,
+      leave_at: at(2),
+      observed_at: at(-1),
+    },
+  ],
+  messages: [
+    {
+      id: 'demo-1',
+      channel: 'Perturbation',
+      severity: 'perturbation',
+      title: 'Trafic interrompu',
+      text: 'Aucun train entre Gare Démo et Porte Démo.',
+      lines: ['C09003'],
+      line_names: ['RER Z'],
+      valid_until: null,
+      effect: 'NO_SERVICE',
+      source: 'navitia',
+      category: 'interrupted',
+      scope: 'line',
+    },
+  ],
+  lines: [
+    { ...V1_LINES.T9, traffic_status: 'ok' },
+    { ...V1_LINES.BUS, traffic_status: 'ok' },
+    { ...V1_LINES.RER, traffic_status: 'stop' },
+  ],
+  last_update: '2026-12-12T08:59:30+00:00',
+  errors: [] as string[],
+  friendly_name: 'Gare Démo Prochain départ',
+  device_class: 'timestamp',
   traffic_status: 'stop',
   polling: true,
-  walk: { minutes: 7, distance_m: 550 },
-  departures: [
-    { ...V01.departures[0], running: true, leave_at: at(-5) },
-    { ...V01.departures[1], running: false, leave_at: at(-3) },
-    { ...V01.departures[2], running: true, leave_at: at(2) },
-  ],
-  messages: [{ ...message, category: 'interrupted', scope: 'line' }],
-  lines: [
-    { ...T9, traffic_status: 'ok' },
-    { ...BUS, traffic_status: 'ok' },
-    { ...RER, traffic_status: 'stop' },
-  ],
+  next_poll: '2026-12-12T09:00:30+00:00',
+  walk: { minutes: 7, distance_m: 550, margin: 2, warn_before: 5, source: 'estimate' },
+  interest: 'hot',
+  interest_reason: 'window',
+  poll_interval: 60,
+  freshness: 'fresh',
+  data_age: 30,
+};
+
+/**
+ * Les clés que l'intégration publie sans que les cartes les lisent : les
+ * retirer de V1 ne doit rien changer au rendu.
+ */
+export const V1_UNREAD = {
+  stop: ['next_poll', 'interest', 'interest_reason', 'poll_interval', 'freshness', 'data_age'],
+  walk: ['margin', 'warn_before', 'source'],
+  departure: ['observed_at'],
 };
 
 /** Les clés v0.1 que les cartes lisent : aucune ne doit disparaître d'une version à l'autre. */
 export const V01_KEYS = {
-  stop: ['stop_name', 'commune', 'departures', 'messages', 'lines', 'last_update', 'errors'],
+  stop: [
+    'idf_mobilite',
+    'stop_name',
+    'commune',
+    'departures',
+    'messages',
+    'lines',
+    'last_update',
+    'errors',
+  ],
   departure: Object.keys(V01.departures[0]!),
   message: Object.keys(message),
   line: Object.keys(T9),

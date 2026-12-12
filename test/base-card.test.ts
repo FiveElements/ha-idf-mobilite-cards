@@ -92,6 +92,18 @@ describe('socle des cartes', () => {
     expect(live?.textContent).not.toContain('min');
   });
 
+  it('annonce une interruption démentie par un passage temps réel comme le bandeau', async () => {
+    const h = hass({
+      departures: [dep('m14', 5)],
+      messages: [msg(['m14'], { effect: 'NO_SERVICE' })],
+    });
+    const el = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, h);
+    expect($(el, '.banner button')?.textContent).toContain('Perturbations sur');
+    expect($(el, '[aria-live="polite"]')?.textContent).toBe(
+      'Châtelet - Les Halles : Interruption partielle'
+    );
+  });
+
   it('« Chargement… » la première minute pour un capteur pas encore chargé', async () => {
     const h = makeHass([{ entity_id: A, device: 'dev_chatelet', unloaded: true }]);
     const el = await mountCard('idf-mobilite-next-card', { device_id: 'dev_chatelet' }, h, {
@@ -127,6 +139,26 @@ describe('socle des cartes', () => {
     expect(text(el)).toContain("La carte n'a pas pu s'afficher");
     expect($(el, 'ha-card')).not.toBeNull();
     expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it('oublie les capteurs suivis quand le rendu lève', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const el = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, hass());
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- resolvedIds est privé : c'est l'état que le filet doit remettre à zéro, invisible dans le DOM.
+    const ids = () => (el as unknown as { resolvedIds: string[] }).resolvedIds;
+    expect(ids()).toEqual([A]);
+    const h = hass();
+    Object.defineProperty(h, 'entities', {
+      get: () => {
+        throw new Error('registre illisible');
+      },
+    });
+    el.setConfig({ type: 'custom:idf-mobilite-board-card', device_id: 'dev_chatelet' });
+    el.hass = h;
+    await el.updateComplete;
+    expect(text(el)).toContain("La carte n'a pas pu s'afficher");
+    expect(ids()).toEqual([]);
     error.mockRestore();
   });
 

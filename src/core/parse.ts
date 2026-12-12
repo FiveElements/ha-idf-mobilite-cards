@@ -11,7 +11,8 @@ import type { Departure, LineInfo, StopData, TrafficKey, TrafficMessage, WalkInf
  */
 type Raw = Record<string, unknown>;
 
-const isRecord = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isRecord = (v: unknown): v is Raw =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export const str = (v: unknown, fallback = ''): string =>
   typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : fallback;

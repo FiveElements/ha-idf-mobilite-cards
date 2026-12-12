@@ -91,7 +91,7 @@ npm run format      # prettier --write src test
 
 Les quatre premières sont les portes : elles doivent toutes passer avant un
 commit. `npm test` échoue sous les seuils de couverture de `vite.config.ts`
-(lignes 98 %, branches 93 %, fonctions 98 %). La CI ajoute
+(lignes 98 %, branches 93 %, fonctions 98 %, instructions 97 %). La CI ajoute
 `npm audit --audit-level=high`, et installe toujours avec
 `npm ci --ignore-scripts` : aucune dépendance n'a besoin d'un script
 d'installation.
@@ -153,7 +153,7 @@ absentes (intégration v0.1), la carte retombe sur sa propre logique.
 | `departures[].running` | `isRunning` (`time.ts`) | les statuts `cancelled`, `departed`, `missed`, `notExpected` |
 | `departures[].leave_at` | `leaveLabel` (`time.ts`), `leaveChip` (`parts.ts`) | rien d'affiché |
 | `walk` (`minutes`, `distance_m`) | en-tête d'arrêt du tableau | rien d'affiché |
-| `traffic_status` (arrêt) et `lines[].traffic_status` | `stopStatus`, `lineStatus` (`traffic.ts`) | déduit des messages |
+| `traffic_status` (arrêt) et `lines[].traffic_status` | `stopStatus`, `lineStatus` (`traffic.ts`) ; la tuile cherche la ligne dans `lines` | déduit des messages ; aussi pour un `stop` qu'aucun message n'interrompt |
 | `messages[].category`, `scope` | `trafficStatus`, `messageList` | effet `NO_SERVICE` et sévérité |
 | `polling` | `stateNotices` (socle) | interrogation supposée active |
 
@@ -278,11 +278,18 @@ garde au moins un passage qui roule par rangée.
 L'état d'une ligne (`lineStatus`) : `traffic_status` publié, sinon déduit des
 messages. Interrompu : catégorie `interrupted`, ou `NO_SERVICE` **sur une
 perturbation** (l'intégration rétrograde en information les pannes
-d'ascenseur en gardant `NO_SERVICE`). Interrompu alors qu'un passage temps
-réel de la ligne roule encore : « Interruption partielle ».
+d'ascenseur en gardant `NO_SERVICE`). Un `stop` publié qu'aucun message
+n'interrompt selon cette règle est écarté (l'intégration publie `stop` pour
+tout `NO_SERVICE`). Interrompu alors qu'un passage temps réel de la ligne
+roule encore, non dépassé à `now` et hors quai en échec : « Interruption
+partielle ». `stopStatus(data, now)` applique la même règle à chaque ligne
+visée (bandeau du tableau) ; sans `now` (zone `aria-live`), non. Un arrêt
+« normal » avec une ligne en échec dans `errors` est « État inconnu ».
 
-La carte trafic signale un arrêt `missing` ou `unavailable` en tête et ne
-conclut jamais « Trafic normal » ni « Aucun incident » à sa place. Sans
+La carte trafic signale un arrêt `missing` ou `unavailable` (et un relevé
+périmé, par `stateNotices`) en tête et ne conclut jamais « Trafic normal » ni
+« Aucun incident » à sa place. Son `getCardSize` se calcule depuis `hass` et
+la configuration (rangées et bandeaux), jamais d'un état écrit au rendu. Sans
 attribut `lines`, elle reconstruit les lignes depuis `departures`.
 
 ### Le style IDFM
@@ -295,9 +302,12 @@ lu et pictogramme. L'indice perd son préfixe de réseau (`NETWORK_PREFIX` :
 RER, Transilien, TER, Train) ; sans `text_color` valide, il s'écrit en noir
 ou blanc selon la luminance du fond (`lineTextColor`).
 
-Contrastes : le thème `light` assombrit `--idf-warn` et `--idf-ok`, le thème
-`ha` écrit temps et focus en `--primary-text-color` (le bleu primaire ne
-fait pas 3:1 sur blanc). « À quai » pulse en **opacité** (jamais
+Contrastes : les thèmes `light` et `ha` assombrissent `--idf-warn` et
+`--idf-ok` ; le thème `ha` écrit temps et focus en `--primary-text-color`
+(le bleu primaire ne fait pas 3:1 sur blanc) et mêle le rouge d'erreur à
+cette couleur, pour tenir 4,5:1 sur une carte claire comme sombre. Un passage
+trop juste à pied est atténué en couleur (`--idf-muted`), jamais en
+opacité. `test/styles.test.ts` calcule ces ratios. « À quai » pulse en **opacité** (jamais
 `visibility`, qui sortait le texte de l'arbre d'accessibilité), quatre fois.
 `ha-card` est un conteneur (`container-type: inline-size`) : sous 420 px, le
 tableau passe la destination sur deux lignes et garde un horaire par rangée. Les couleurs de
@@ -326,12 +336,14 @@ carte ne lit jamais `entity.attributes` directement.
 
 - **`lib: ES2022` dans `tsconfig.json` est délibéré** : rien ne polyfille
   `toSorted` ou `findLast` dans un navigateur ancien. Trier une copie avec
-  `sort` et une désactivation de lint justifiée en français.
+  `sort` et une désactivation de lint justifiée en français. La cible du
+  bundle (`build.target` dans `vite.config.ts`) est `es2022` elle aussi :
+  `Object.hasOwn` et `.at()` en sont.
 - **Ne jamais élargir un réglage de compilateur pour faire passer une règle
   de lint.** Corrigez le code, ou posez un `oxlint-disable-next-line` avec
   une justification en français.
-- **Le bundle ne doit jamais être vide** : `release.yml` vérifie qu'il existe
-  et qu'il contient les trois balises.
+- **Le bundle ne doit jamais être vide** : `validate.yml` et `release.yml`
+  vérifient qu'il existe et qu'il contient les trois balises.
 - **Le tag est la seule version.** `VERSION` (`src/index.ts`) vient de
   `IDF_CARDS_VERSION`, injecté par `define` (`vite.config.ts`) depuis la
   variable `CARDS_VERSION` ; hors publication il vaut `dev`. Le champ
@@ -341,8 +353,12 @@ carte ne lit jamais `entity.attributes` directement.
   dont les vérifications exigées (`build`, `hacs`,
   `Analyse (javascript-typescript)`, `Analyse (actions)`, runs de GitHub
   Actions seulement) ne sont pas vertes ; le checkout ne garde pas le jeton
-  (`persist-credentials: false`). Le bundle reçoit une attestation de
-  provenance, et les notes suivent les catégories de `.github/release.yml`.
+  (`persist-credentials: false`, comme dans tous les workflows). Le job
+  `construction`, en lecture seule, fait ces vérifications, passe les portes,
+  construit et vérifie le bundle ; le job `publication`, seul à pouvoir
+  écrire, ne lance pas `npm` : il télécharge l'artefact, l'atteste
+  (provenance) et publie, avec des notes qui suivent les catégories de
+  `.github/release.yml`.
 - **Documentation** : `docs.yml` construit le site (`mkdocs build --strict`)
   sur chaque demande de fusion et ne le déploie que depuis `main`. Son job
   s'appelle `docs` : `build` est réservé à `validate.yml`, qu'exige la règle.
@@ -350,7 +366,7 @@ carte ne lit jamais `entity.attributes` directement.
   en mode librairie, Vite seul ne retire pas les espaces.
 - **Dependabot** : la fusion automatique n'est armée que si l'auteur de la
   demande **et** l'acteur de l'évènement sont Dependabot, et jamais pour une
-  montée majeure. Une version n'est proposée que 5 jours après sa sortie
+  montée majeure ni pour `lit` (empaquetée dans le bundle). Une version n'est proposée que 5 jours après sa sortie
   (`cooldown`).
 - Zéro dépendance d'exécution hors `lit`, empaquetée dans le bundle. `lit`
   reste en `dependencies` pour que `npm audit --omit=dev` la scanne.

@@ -14,11 +14,18 @@ import {
   type ConfigForm,
 } from '../core/editor';
 import type { HomeAssistant } from '../core/ha-types';
-import { pollingSuspended } from '../core/departures';
+import { isStale, pollingSuspended } from '../core/departures';
 import { parseLine } from '../core/parse';
-import { firstStopDevice } from '../core/resolve';
-import { compareLines, lineStatus, messagesForLine } from '../core/traffic';
-import type { Departure, IdfCardConfig, LineInfo, RenderCtx, TrafficMessage } from '../core/types';
+import { firstStopDevice, resolveStops } from '../core/resolve';
+import { compareLines, lineStatus, messagesForLine, type TrafficStatus } from '../core/traffic';
+import type {
+  Departure,
+  IdfCardConfig,
+  LineInfo,
+  RenderCtx,
+  StopView,
+  TrafficMessage,
+} from '../core/types';
 import { messageList, notice, picto } from '../core/ui/parts';
 
 export const TAG = 'idf-mobilite-traffic-card';
@@ -40,7 +47,7 @@ const lineOf = (d: Departure): LineInfo => parseLine({ ...d });
  * (version ancienne de l'intégration, entité restaurée) retrouve ses lignes
  * dans ses départs, qui les répètent.
  */
-export function collectLines(ctx: RenderCtx): {
+export function collectLines(stops: readonly StopView[]): {
   lines: LineInfo[];
   messages: TrafficMessage[];
   departures: Departure[];
@@ -50,7 +57,7 @@ export function collectLines(ctx: RenderCtx): {
   const messages = new Map<string, TrafficMessage>();
   const departures: Departure[] = [];
   const errors: string[] = [];
-  for (const stop of ctx.stops) {
+  for (const stop of stops) {
     const data = stop.data;
     if (!data) continue;
     const own = data.lines.length > 0 ? data.lines : data.departures.map(lineOf);
@@ -66,6 +73,35 @@ export function collectLines(ctx: RenderCtx): {
   sorted.sort(compareLines);
   return { lines: sorted, messages: [...messages.values()], departures, errors };
 }
+
+/**
+ * Les rangées affichées : chaque ligne avec ses messages et son état,
+ * `hide_normal` appliqué. Une seule règle pour le rendu et pour `getCardSize`.
+ */
+function trafficRows(
+  stops: readonly StopView[],
+  config: TrafficConfig,
+  now: number
+): { known: number; rows: { line: LineInfo; msgs: TrafficMessage[]; status: TrafficStatus }[] } {
+  const { lines, messages, departures, errors } = collectLines(stops);
+  const rows = lines.map((line) => ({
+    line,
+    msgs: messagesForLine(messages, line.line_id),
+    status: lineStatus(line, messages, departures, errors, now),
+  }));
+  // « Normal » au sens strict : un état inconnu n'est pas masqué.
+  return {
+    known: lines.length,
+    rows: config.hide_normal === true ? rows.filter((r) => r.status.key !== 'ok') : rows,
+  };
+}
+
+/**
+ * Un arrêt a-t-il un bandeau en tête ? Introuvable, indisponible ou en
+ * chargement, interrogation suspendue, ou relevé périmé (`stateNotices`).
+ */
+const hasBanner = (s: StopView, now: number): boolean =>
+  !s.data || pollingSuspended(s.data, now) || isStale(s.data, now);
 
 /** État du trafic des lignes de vos arrêts. */
 export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
@@ -112,9 +148,6 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
     `,
   ];
 
-  // Le nombre de lignes du dernier rendu, pour `getCardSize`.
-  private lineCount = 0;
-
   static getConfigForm(): ConfigForm {
     return configForm(
       [
@@ -139,9 +172,19 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
     return t('traffic_card.title');
   }
 
-  /** En unités de 50 px : l'en-tête, puis environ 40 px par ligne affichée. */
+  /**
+   * En unités de 50 px : l'en-tête, puis environ 40 px par ligne affichée ou
+   * par bandeau d'arrêt. Calculé depuis la configuration et les données, sans
+   * dépendre d'un rendu antérieur.
+   */
   override getCardSize(): number {
-    return this.lineCount ? 1 + Math.ceil(this.lineCount * 0.8) : 3;
+    const { hass, config } = this;
+    if (!hass || !config) return 3;
+    const now = Date.now();
+    const stops = resolveStops(hass, config);
+    const shown =
+      trafficRows(stops, config, now).rows.length + stops.filter((s) => hasBanner(s, now)).length;
+    return shown ? 1 + Math.ceil(shown * 0.8) : 3;
   }
 
   protected renderBody(ctx: RenderCtx<TrafficConfig>): TemplateResult {
@@ -149,10 +192,11 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
     // silence : ses lignes et ses messages manquent, et la carte ne doit pas
     // conclure « Trafic normal » ni « Aucun incident » à sa place. Un arrêt
     // dont l'interrogation est suspendue et le relevé ancien l'est aussi : ses
-    // messages vieillissent.
+    // messages vieillissent ; un relevé périmé a le bandeau commun aux cartes.
+    // Toute nouvelle branche se reporte dans `hasBanner` (`getCardSize`).
     const problems = ctx.stops.flatMap((s) => {
       if (s.status === 'missing')
-        return [notice(t('common.stop_missing', { ref: s.ref }), 'problem')];
+        return [notice(t('common.stop_missing', { ref: s.name }), 'problem')];
       if (!s.data) {
         return [
           ctx.loading && s.pending
@@ -162,21 +206,12 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
       }
       return pollingSuspended(s.data, ctx.now)
         ? [notice(t('traffic_card.stop_polling', { name: s.name }), 'state')]
-        : [];
+        : this.stateNotices(s.data, ctx);
     });
-    const { lines, messages, departures, errors } = collectLines(ctx);
-    if (lines.length === 0) {
-      this.lineCount = 0;
+    const { known, rows } = trafficRows(ctx.stops, ctx.config, ctx.now);
+    if (known === 0) {
       return problems.length ? html`${problems}` : notice(t('traffic_card.no_line'));
     }
-    let rows = lines.map((line) => ({
-      line,
-      msgs: messagesForLine(messages, line.line_id),
-      status: lineStatus(line, messages, departures, errors),
-    }));
-    // « Normal » au sens strict : un état inconnu n'est pas masqué.
-    if (ctx.config.hide_normal === true) rows = rows.filter((r) => r.status.key !== 'ok');
-    this.lineCount = rows.length;
     if (rows.length === 0) {
       return problems.length ? html`${problems}` : notice(t('traffic_card.no_incident'));
     }
@@ -205,7 +240,11 @@ export class IdfMobiliteTrafficCard extends IdfBaseCard<TrafficConfig> {
             @click=${() => ctx.toggle(key)}
           >
             ${content}
-            <ha-icon class="chev" icon=${open ? 'mdi:chevron-up' : 'mdi:chevron-down'}></ha-icon>
+            <ha-icon
+              class="chev"
+              icon=${open ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+              aria-hidden="true"
+            ></ha-icon>
           </button>
           ${open ? messageList(msgs, { open: ctx.isOpen(more), toggle: () => ctx.toggle(more) }) : nothing}
         </div>`;

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { IdfMobiliteTrafficCard } from '../../src/cards/traffic';
 import { makeHass } from '../fixtures/hass';
-import { LINES, dep, msg, stopAttributes } from '../fixtures/data';
+import { LINES, NOW, dep, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, click, mountCard, text } from '../fixtures/mount';
 
 const A = 'sensor.arret_demo_prochain_depart';
@@ -69,6 +69,9 @@ describe('carte état du trafic', () => {
     expect($$(el, '.tl button')[index]?.getAttribute('aria-expanded')).toBe('true');
     expect($$(el, 'ul.messages li')).toHaveLength(1);
     expect($(el, '.msg-title')?.textContent).toBe('Travaux');
+    // Le chevron répète aria-expanded : il est décoratif.
+    expect($(el, '.tl .chev')?.getAttribute('icon')).toBe('mdi:chevron-up');
+    expect($(el, '.tl .chev')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('un message partagé par deux arrêts n’apparaît qu’une fois', async () => {
@@ -106,7 +109,7 @@ describe('carte état du trafic', () => {
 
   it('signale un arrêt introuvable au lieu de « Aucune ligne connue »', async () => {
     const el = await mountCard('idf-mobilite-traffic-card', { device_id: ['dev_vide'] }, hass());
-    expect(text(el)).toContain('Arrêt introuvable : dev_vide');
+    expect(text(el)).toContain('Arrêt introuvable : Appareil sans capteur');
     expect(text(el)).not.toContain('Aucune ligne connue');
   });
 
@@ -267,6 +270,38 @@ describe('carte état du trafic', () => {
     );
     expect(el.getCardSize()).toBe(1 + Math.ceil(4 * 0.8));
     expect(document.createElement('idf-mobilite-traffic-card').getCardSize()).toBe(3);
+  });
+
+  it('getCardSize se calcule sans rendu, bandeaux compris', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const el = document.createElement('idf-mobilite-traffic-card');
+    el.setConfig({ type: 'custom:idf-mobilite-traffic-card', device_id: ['dev_chatelet'] });
+    el.hass = hass();
+    // Trois lignes, aucun bandeau.
+    expect(el.getCardSize()).toBe(1 + Math.ceil(3 * 0.8));
+    el.setConfig({
+      type: 'custom:idf-mobilite-traffic-card',
+      device_id: ['dev_chatelet', 'dev_vide'],
+    });
+    // Trois lignes et le bandeau « Arrêt introuvable ».
+    expect(el.getCardSize()).toBe(1 + Math.ceil(4 * 0.8));
+  });
+
+  it('signale un relevé périmé, comme les autres cartes', async () => {
+    const h = makeHass([
+      {
+        entity_id: A,
+        device: 'dev_chatelet',
+        attributes: stopAttributes({
+          lines: [LINES.m14],
+          last_update: '2026-12-12T08:00:00+00:00',
+        }),
+      },
+    ]);
+    const el = await mountCard('idf-mobilite-traffic-card', { device_id: ['dev_chatelet'] }, h);
+    expect($(el, '.empty.stale')?.textContent).toBe('Données de 09:00 : mise à jour en échec');
+    expect($$(el, '.tl')).toHaveLength(1);
   });
 
   it('l’éditeur refuse un device_id en chaîne et annonce hide_normal à faux', () => {
