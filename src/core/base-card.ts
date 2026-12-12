@@ -194,10 +194,10 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
    * ne change que si un état change, et seul un changement est annoncé ;
    * jamais les horaires, qui changent toutes les minutes.
    */
-  private announcement(stops: StopView[], loading: boolean): string {
+  private announcement(stops: StopView[], loading: boolean, now: number): string {
     return stops
       .flatMap((s) => {
-        if (s.data) return [`${s.name} : ${stopStatus(s.data).label}`];
+        if (s.data) return [`${s.name} : ${stopStatus(s.data, now).label}`];
         if (s.status === 'unavailable' && !(loading && s.pending))
           return [`${s.name} : ${t('common.unavailable')}`];
         return [];
@@ -234,7 +234,7 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
           `[idf-mobilite-cards] l'intégration publie un contrat d'attributs plus récent que v${CONTRACT_VERSION} : mettez les cartes à jour.`
         );
       }
-      live = this.announcement(stops, loading);
+      live = this.announcement(stops, loading, now);
       body =
         stops.length === 0
           ? notice(t('common.no_stop'))

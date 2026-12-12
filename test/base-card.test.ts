@@ -92,6 +92,18 @@ describe('socle des cartes', () => {
     expect(live?.textContent).not.toContain('min');
   });
 
+  it('annonce une interruption démentie par un passage temps réel comme le bandeau', async () => {
+    const h = hass({
+      departures: [dep('m14', 5)],
+      messages: [msg(['m14'], { effect: 'NO_SERVICE' })],
+    });
+    const el = await mountCard('idf-mobilite-board-card', { device_id: 'dev_chatelet' }, h);
+    expect($(el, '.banner button')?.textContent).toContain('Perturbations sur');
+    expect($(el, '[aria-live="polite"]')?.textContent).toBe(
+      'Châtelet - Les Halles : Interruption partielle'
+    );
+  });
+
   it('« Chargement… » la première minute pour un capteur pas encore chargé', async () => {
     const h = makeHass([{ entity_id: A, device: 'dev_chatelet', unloaded: true }]);
     const el = await mountCard('idf-mobilite-next-card', { device_id: 'dev_chatelet' }, h, {

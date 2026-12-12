@@ -7,5 +7,5 @@ coverage/
 .claude/settings.local.json
 .mcp.json
 
-# graft's local graph cache — regenerable, not committed (run `graft build`).
+# Cache local du graphe graft : régénérable, jamais commité (`graft build`).
 /graft/
