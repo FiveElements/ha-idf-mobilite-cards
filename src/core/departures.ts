@@ -152,10 +152,34 @@ function tooOld(data: StopData, now: number): boolean {
  * trop ancien, ou inconnu.
  */
 export function pollingSuspended(data: StopData, now: number): boolean {
-  if (data.polling) return false;
+  // Synchronisation désactivée : la pause est voulue, le bandeau neutre du
+  // socle (`syncNotice`) le dit à la place.
+  if (data.polling || syncOff(data)) return false;
   const at = data.lastUpdate ? new Date(data.lastUpdate).getTime() : Number.NaN;
   return !Number.isFinite(at) || now - at > STALE_AFTER_MS;
 }
+
+/**
+ * Vrai si l'intégration publie la synchronisation de l'arrêt désactivée
+ * (`sync_mode: off`, intégration v0.5.0). Faux sans `sync_mode` (intégration
+ * plus ancienne) et pour `on` ou `timed`.
+ */
+export const syncOff = (data: StopData): boolean => data.collect?.sync?.mode === 'off';
+
+/**
+ * Vrai si un bandeau dit déjà que l'arrêt n'est plus relevé (interrogation
+ * suspendue ou synchronisation désactivée) : « Aucun départ prévu » serait
+ * alors une affirmation que rien ne vérifie.
+ */
+export const paused = (data: StopData, now: number): boolean =>
+  syncOff(data) || pollingSuspended(data, now);
+
+/**
+ * Vrai si le bandeau « mise à jour en échec » s'affiche. Synchronisation
+ * désactivée : un relevé ancien est attendu, seul un quai en échec compte.
+ */
+export const showsStale = (data: StopData, now: number): boolean =>
+  syncOff(data) ? failedQuays(data.errors).size > 0 : isStale(data, now);
 
 /** Le prédicat « cet horaire n'est plus actualisé » d'un arrêt : son quai a échoué, ou tout l'arrêt est trop ancien. */
 export function staleDeparture(data: StopData, now: number): (d: Departure) => boolean {

@@ -5,6 +5,13 @@ import { LINES, dep, inMinutes, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, mountCard, text } from '../fixtures/mount';
 
 const A = 'sensor.arret_demo_prochain_depart';
+/** Synchronisation désactivée (intégration v0.5) : l'arrêt n'est plus relevé. */
+const SYNC_OFF = {
+  polling: false,
+  interest: 'suspended',
+  interest_reason: 'sync_off',
+  sync_mode: 'off',
+};
 const hass = (attributes: Record<string, unknown> = {}, state?: string) =>
   makeHass([
     { entity_id: A, device: 'dev_chatelet', state, attributes: stopAttributes(attributes) },
@@ -221,6 +228,34 @@ describe('tuile prochain passage', () => {
       hass({ departures: [dep('t3a', 9, { leave_at: inMinutes(0) })] })
     );
     expect($(el, '.leave.now')?.textContent?.trim()).toBe('Partez maintenant');
+  });
+
+  it('synchronisation désactivée : bandeau neutre, horaires théoriques', async () => {
+    const el = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({
+        ...SYNC_OFF,
+        last_update: '2026-12-12T08:30:00+00:00',
+        departures: [dep('t3a', 5)],
+      })
+    );
+    expect($$(el, '.empty.sync-off').map((e) => e.textContent)).toEqual([
+      'Synchronisation désactivée : horaires et messages ne sont pas actualisés (données de 09:30)',
+    ]);
+    expect(text(el)).not.toContain('Interrogation suspendue');
+    expect($(el, '.empty.stale')).toBeNull();
+    expect($(el, '.time')?.classList.contains('theoretical')).toBe(true);
+    const empty = await mountCard(
+      'idf-mobilite-next-card',
+      { device_id: 'dev_chatelet' },
+      hass({
+        ...SYNC_OFF,
+        departures: [],
+      })
+    );
+    expect($(empty, '.empty.sync-off')).not.toBeNull();
+    expect(text(empty)).not.toContain('Aucun passage prévu');
   });
 
   it('interrogation suspendue et horaires non actualisés', async () => {

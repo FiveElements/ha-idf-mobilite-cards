@@ -37,6 +37,11 @@ périmé (*Données de 09:52 : mise à jour en échec*). La carte ne conclut jam
 « Trafic normal » ni « Aucun incident sur vos lignes » à sa place : les
 lignes des autres arrêts restent affichées, celles-là non.
 
+Une synchronisation désactivée dans l'intégration n'est pas une panne : au
+lieu d'une ligne par arrêt, un seul bandeau neutre en tête de carte dit
+*Synchronisation désactivée : horaires et messages ne sont pas actualisés
+(données de 07:58)*, et les lignes de ces arrêts restent affichées.
+
 ## Options
 
 | Option | Type | Défaut | Rôle |

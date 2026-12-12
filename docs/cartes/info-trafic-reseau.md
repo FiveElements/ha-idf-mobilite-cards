@@ -43,7 +43,8 @@ Un arrêt introuvable, indisponible, dont l'interrogation est suspendue ou
 dont le relevé est périmé est signalé en tête, comme sur la carte
 [État du trafic](etat-du-trafic.md#arret-introuvable-ou-indisponible). La
 carte ne conclut jamais « Trafic normal » pour des lignes qu'elle ne voit
-pas : le résumé compte les arrêts sans données.
+pas : le résumé compte les arrêts sans données. Une synchronisation
+désactivée donne un seul bandeau neutre, comme sur la carte État du trafic.
 
 Si l'intégration n'a aucun arrêt, la carte affiche *Aucun arrêt
 Île-de-France Mobilités configuré*.

@@ -278,6 +278,10 @@ export const baseStyles = css`
     border-radius: 50%;
     background: var(--idf-warn);
   }
+  /* Synchronisation désactivée : une pause voulue, en bleu information, ni orange ni rouge. */
+  .empty.state.sync-off::before {
+    background: var(--idf-info);
+  }
   .sr-only {
     position: absolute;
     width: 1px;

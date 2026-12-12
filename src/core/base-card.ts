@@ -8,7 +8,7 @@ import {
 } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { t } from '../localize';
-import { isStale, pollingSuspended } from './departures';
+import { pollingSuspended, showsStale, syncOff } from './departures';
 import type { HomeAssistant } from './ha-types';
 import { resolveStops } from './resolve';
 import { formatClock, resolveTimeZone } from './time';
@@ -183,18 +183,37 @@ export abstract class IdfBaseCard<C extends IdfCardConfig = IdfCardConfig> exten
    * Les bandeaux d'état d'un arrêt, communs aux cartes : interrogation
    * suspendue (contrat v1, `polling`, seulement si le relevé vieillit), puis horaires non actualisés (un quai
    * en échec, ou un relevé trop ancien). Le texte brut des erreurs n'est
-   * jamais affiché.
+   * jamais affiché. Synchronisation désactivée : ni l'un ni l'autre pour un
+   * relevé seulement ancien, `syncNotice` le dit une fois pour la carte.
    */
   protected stateNotices(data: StopData, ctx: RenderCtx<C>): TemplateResult[] {
     const out: TemplateResult[] = [];
     if (pollingSuspended(data, ctx.now)) out.push(notice(t('common.polling_off'), 'state'));
-    else if (isStale(data, ctx.now)) {
+    else if (showsStale(data, ctx.now)) {
       const time = updateClock(data.lastUpdate, ctx.timeZone);
       out.push(
         notice(time ? t('common.stale', { time }) : t('common.stale_no_time'), 'state stale')
       );
     }
     return out;
+  }
+
+  /**
+   * Le bandeau neutre « Synchronisation désactivée », une seule fois par
+   * carte quel que soit le nombre d'arrêts en pause (`sync_mode: off`), avec
+   * l'heure du plus ancien relevé de ces arrêts si elle est connue. Vide si
+   * aucun arrêt n'est en pause.
+   */
+  protected syncNotice(ctx: RenderCtx<C>): TemplateResult[] {
+    const off = ctx.stops.flatMap((s) => (s.data && syncOff(s.data) ? [s.data] : []));
+    if (off.length === 0) return [];
+    const times = off
+      .map((d) => (d.lastUpdate ? new Date(d.lastUpdate).getTime() : Number.NaN))
+      .filter(Number.isFinite);
+    const time = times.length ? formatClock(Math.min(...times), ctx.timeZone) : '';
+    return [
+      notice(time ? t('common.sync_off_time', { time }) : t('common.sync_off'), 'state sync-off'),
+    ];
   }
 
   /**

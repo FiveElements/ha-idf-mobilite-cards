@@ -118,6 +118,23 @@ describe('contrastes des thèmes', () => {
     }
   });
 
+  it('synchronisation désactivée : bandeau neutre, pastille bleue à 3:1 dans les trois thèmes', () => {
+    // Le texte garde la couleur du texte de la carte ; seule la pastille change, ni orange ni rouge.
+    expect(prop(block('.empty.state'), 'color')).toBe('var(--idf-fg)');
+    expect(prop(block('.empty.state.sync-off::before'), 'background')).toBe('var(--idf-info)');
+    const base = block('ha-card');
+    const info = (theme: string): Rgb =>
+      rgb(prop(theme, '--idf-info') ?? prop(base, '--idf-info') ?? '');
+    for (const theme of [dark, light]) {
+      expect(ratio(info(theme), rgb(prop(theme, '--idf-bg') ?? '#000000'))).toBeGreaterThanOrEqual(
+        3
+      );
+    }
+    for (const bg of ['#ffffff', '#1c1c1c']) {
+      expect(ratio(info(ha), rgb(bg)), bg).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('ha : la couleur des statuts fait 4,5:1 sur une carte claire comme sombre', () => {
     const status = prop(ha, '--idf-status');
     const m =

@@ -17,7 +17,10 @@ l'arrêt (contrat v1) : la marche jusqu'à l'arrêt (`walk`) et l'heure de
 départ conseillée de chaque passage (`departures[].leave_at`). Le trajet à
 pied se règle dans l'intégration ; la carte ne calcule ni distance ni temps
 de marche. Sans lui (intégration plus ancienne, ou trajet désactivé), la
-carte affiche *Trajet à pied non configuré dans l'intégration*.
+carte affiche *Trajet à pied non configuré dans l'intégration*. Si
+l'intégration publie le trajet sans pouvoir donner le temps de marche, elle
+affiche *Temps de marche indisponible* et continue d'utiliser les heures de
+départ conseillées publiées.
 
 ## Options
 
@@ -57,8 +60,8 @@ count: 2
 - *Aucun départ atteignable* : aucun passage ne peut plus être attrapé à
   pied.
 
-Une interrogation suspendue ou des horaires non actualisés sont signalés
-comme sur le [tableau des départs](tableau-des-departs.md#donnees-non-actualisees).
+Une interrogation suspendue, une synchronisation désactivée ou des horaires
+non actualisés sont signalés comme sur le [tableau des départs](tableau-des-departs.md#donnees-non-actualisees).
 
 Un `device_id` en liste est ramené à son premier appareil ; l'éditeur
 visuel, qui ne propose qu'un appareil, passe alors en YAML avec un message.

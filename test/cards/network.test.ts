@@ -324,6 +324,43 @@ describe('carte info trafic réseau', () => {
     expect(labels(el)).toEqual(['14', 'B']);
   });
 
+  it('synchronisation désactivée : un seul bandeau neutre pour tous les arrêts', async () => {
+    const off = {
+      polling: false,
+      interest: 'suspended',
+      interest_reason: 'sync_off',
+      sync_mode: 'off',
+    };
+    const h = makeHass([
+      {
+        entity_id: A,
+        device: 'dev_chatelet',
+        attributes: stopAttributes({
+          ...off,
+          lines: [LINES.m14],
+          last_update: '2026-12-12T08:30:00+00:00',
+        }),
+      },
+      {
+        entity_id: B,
+        device: 'dev_gare_de_lyon',
+        attributes: stopAttributes({
+          ...off,
+          stop_name: 'Gare de Lyon',
+          lines: [LINES.rerB],
+          last_update: '2026-12-12T08:45:00+00:00',
+        }),
+      },
+    ]);
+    const el = await mountCard(TAG, {}, h);
+    expect($$(el, '.empty.sync-off').map((e) => e.textContent)).toEqual([
+      'Synchronisation désactivée : horaires et messages ne sont pas actualisés (données de 09:30)',
+    ]);
+    expect($$(el, '.empty')).toHaveLength(1);
+    expect(text(el)).not.toContain('interrogation suspendue');
+    expect(labels(el)).toEqual(['14', 'B']);
+  });
+
   it('getCardSize se calcule sans rendu', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);

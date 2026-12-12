@@ -5,6 +5,14 @@ import { dep, inMinutes, msg, stopAttributes } from '../fixtures/data';
 import { $, $$, click, mountCard, text } from '../fixtures/mount';
 
 const A = 'sensor.arret_demo_prochain_depart';
+const B = 'sensor.arret_demo_b_prochain_depart';
+/** Synchronisation désactivée (intégration v0.5) : l'arrêt n'est plus relevé. */
+const SYNC_OFF = {
+  polling: false,
+  interest: 'suspended',
+  interest_reason: 'sync_off',
+  sync_mode: 'off',
+};
 const stop = (
   attributes: Record<string, unknown>,
   extra: Partial<EntitySpec> = {}
@@ -343,6 +351,90 @@ describe('carte tableau des départs', () => {
     expect(text(el)).toContain('Aucun départ prévu');
     const unknown = await mount({ polling: false, last_update: null, departures: [] });
     expect(text(unknown)).toContain('Interrogation suspendue');
+  });
+
+  it('synchronisation désactivée : un seul bandeau neutre, à l’heure la plus ancienne des arrêts', async () => {
+    const h = makeHass([
+      stop({ ...SYNC_OFF, last_update: '2026-12-12T08:35:00+00:00', departures: [dep('m14', 4)] }),
+      stop(
+        {
+          ...SYNC_OFF,
+          stop_name: 'Gare de Lyon',
+          last_update: '2026-12-12T08:30:00+00:00',
+          departures: [],
+        },
+        { entity_id: B, device: 'dev_gare_de_lyon' }
+      ),
+    ]);
+    const el = await mountCard(
+      'idf-mobilite-board-card',
+      { device_id: ['dev_chatelet', 'dev_gare_de_lyon'] },
+      h
+    );
+    const banners = $$(el, '.empty.sync-off');
+    expect(banners).toHaveLength(1);
+    expect(banners[0]?.textContent).toBe(
+      'Synchronisation désactivée : horaires et messages ne sont pas actualisés (données de 09:30)'
+    );
+    expect($$(el, '.section')).toHaveLength(2);
+    // Ni bandeau orange, ni « mise à jour en échec » pour un relevé seulement ancien.
+    expect(text(el)).not.toContain('Interrogation suspendue');
+    expect($(el, '.empty.stale')).toBeNull();
+    expect(text(el)).not.toContain('Aucun départ prévu');
+    // Les horaires gardent le style non actualisé.
+    expect($(el, '.time')?.classList.contains('theoretical')).toBe(true);
+  });
+
+  it('synchronisation désactivée : un quai en échec reste signalé, heure omise si inconnue', async () => {
+    const QUAY = 'STIF:StopPoint:Q:900001:';
+    const el = await mount({
+      ...SYNC_OFF,
+      last_update: null,
+      errors: [`${QUAY}: PrimError`],
+      departures: [dep('m14', 4, { stop_ref: QUAY })],
+    });
+    expect($(el, '.empty.sync-off')?.textContent).toBe(
+      'Synchronisation désactivée : horaires et messages ne sont pas actualisés'
+    );
+    expect($(el, '.empty.stale')?.textContent).toBe(
+      'Mise à jour en échec : horaires non actualisés'
+    );
+    expect(text(el)).not.toContain('PrimError');
+  });
+
+  it('sans sync_mode, ou en « on » / « timed » : « Interrogation suspendue » comme avant', async () => {
+    const pause = {
+      polling: false,
+      interest: 'suspended',
+      last_update: '2026-12-12T08:30:00+00:00',
+      departures: [],
+    };
+    const cards = await Promise.all([
+      mount(pause),
+      mount({ ...pause, sync_mode: 'on' }),
+      mount({ ...pause, sync_mode: 'timed' }),
+    ]);
+    for (const el of cards) {
+      expect(text(el)).toContain('Interrogation suspendue');
+      expect($(el, '.empty.sync-off')).toBeNull();
+    }
+    // Un arrêt en pause et un autre sans sync_mode : chacun son bandeau.
+    const h = makeHass([
+      stop({ ...SYNC_OFF, last_update: '2026-12-12T08:30:00+00:00' }),
+      stop(
+        { polling: false, last_update: '2026-12-12T08:30:00+00:00' },
+        { entity_id: B, device: 'dev_gare_de_lyon' }
+      ),
+    ]);
+    const both = await mountCard(
+      'idf-mobilite-board-card',
+      { device_id: ['dev_chatelet', 'dev_gare_de_lyon'] },
+      h
+    );
+    expect($$(both, '.empty.sync-off')).toHaveLength(1);
+    expect($$(both, '.empty.state:not(.sync-off)').map((e) => e.textContent)).toEqual([
+      'Interrogation suspendue : horaires et messages ne sont plus actualisés',
+    ]);
   });
 
   it('pastille « Partir dans » et horaire trop juste atténué', async () => {

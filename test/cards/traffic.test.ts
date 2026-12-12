@@ -245,6 +245,49 @@ describe('carte état du trafic', () => {
     expect($(ok, '.empty.state')).toBeNull();
   });
 
+  it('synchronisation désactivée : un seul bandeau neutre, sans ligne par arrêt', async () => {
+    const off = {
+      polling: false,
+      interest: 'suspended',
+      interest_reason: 'sync_off',
+      sync_mode: 'off',
+    };
+    const h = makeHass([
+      {
+        entity_id: A,
+        device: 'dev_chatelet',
+        attributes: stopAttributes({
+          ...off,
+          last_update: '2026-12-12T08:45:00+00:00',
+          lines: [LINES.m14],
+        }),
+      },
+      {
+        entity_id: 'sensor.arret_demo_b_prochain_depart',
+        device: 'dev_gare_de_lyon',
+        attributes: stopAttributes({
+          ...off,
+          stop_name: 'Gare de Lyon',
+          last_update: '2026-12-12T08:30:00+00:00',
+          lines: [LINES.rerB],
+        }),
+      },
+    ]);
+    const el = await mountCard(
+      'idf-mobilite-traffic-card',
+      { device_id: ['dev_chatelet', 'dev_gare_de_lyon'] },
+      h
+    );
+    expect($$(el, '.empty.sync-off').map((e) => e.textContent)).toEqual([
+      'Synchronisation désactivée : horaires et messages ne sont pas actualisés (données de 09:30)',
+    ]);
+    expect($$(el, '.empty')).toHaveLength(1);
+    expect(text(el)).not.toContain('interrogation suspendue');
+    expect($$(el, '.tl')).toHaveLength(2);
+    // Taille : deux lignes et un bandeau.
+    expect(el.getCardSize()).toBe(1 + Math.ceil(3 * 0.8));
+  });
+
   it('garde le nœud de chaque ligne quand la liste se décale (focus)', async () => {
     const h = hass([msg(['t3a']), msg(['bus'])]);
     const el = await mountCard(
