@@ -92,7 +92,8 @@ Sous chaque arrêt, un bandeau nomme les lignes touchées par un message
 trafic : « Perturbations sur » suivi de leurs indices (orange), « Interruptions
 sur » (rouge) ou « Informations sur » (bleu). Si aucune ligne n'est
 reconnue, il compte les messages (« 2 perturbations en cours »). Un clic le
-déplie : cinq messages au plus, puis « Afficher les N autres messages ». Un
+déplie : cinq messages au plus, puis « Afficher les N autres messages », qui
+devient « Afficher moins ». Un
 liseré coloré distingue les perturbations des informations. L'état déplié
 reste propre à l'écran et n'est jamais écrit dans la configuration.
 

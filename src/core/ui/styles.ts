@@ -39,6 +39,8 @@ export const baseStyles = css`
     --idf-mode-bg: #ffffff;
     --idf-mode-fg: #141b4d;
     --idf-status: #ff8a80;
+    /* Le bleu de base fait 3,0:1 sur le fond teinté du bandeau : un bleu plus clair (4,5:1). */
+    --idf-info: #6f94ff;
   }
   ha-card.theme-light {
     --idf-bg: #ffffff;
@@ -73,7 +75,19 @@ export const baseStyles = css`
     --idf-sep: var(--secondary-background-color);
     --idf-mode-bg: var(--primary-text-color);
     --idf-mode-fg: var(--card-background-color, #fff);
-    --idf-status: var(--error-color, var(--idf-stop));
+    /*
+     * Les teintes sombres du thème light : 4,7:1 et 4,9:1 sur une carte
+     * blanche, 3,6:1 et 3,5:1 sur la carte sombre par défaut (#1c1c1c). La
+     * variable warning-color de Home Assistant (#ffa600) ne fait que 2:1 sur blanc.
+     */
+    --idf-warn: #b35c00;
+    --idf-ok: #00806d;
+    /*
+     * Le rouge d erreur de Home Assistant (#db4437) fait 4,3:1 sur blanc. Mêlé
+     * à la couleur du texte, il fonce sur une carte claire (6,5:1) et s éclaircit
+     * sur une carte sombre (5,5:1) : le thème de l utilisateur peut être l un ou l autre.
+     */
+    --idf-status: color-mix(in srgb, var(--error-color, #db4437) 70%, var(--primary-text-color));
   }
 
   .header {
@@ -170,8 +184,13 @@ export const baseStyles = css`
     justify-content: flex-end;
     min-width: 46px;
   }
-  .tc.late {
-    opacity: 0.45;
+  /*
+   * Trop juste pour partir à pied : atténué en couleur, pas en opacité (qui
+   * tombait sous 4,5:1), et sans l opacité d un horaire théorique.
+   */
+  .tc.late .time {
+    color: var(--idf-muted);
+    opacity: 1;
   }
   .time {
     text-align: right;
@@ -213,7 +232,8 @@ export const baseStyles = css`
     color: #000000;
     line-height: 1.3;
   }
-  .theme-light .delay {
+  .theme-light .delay,
+  .theme-ha .delay {
     color: #ffffff;
   }
   /*

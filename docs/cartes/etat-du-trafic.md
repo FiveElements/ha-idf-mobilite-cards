@@ -18,7 +18,7 @@ Quand l'intégration publie elle-même l'état (`traffic_status`, contrat v1),
 c'est le sien qui s'affiche.
 
 Un clic sur une ligne qui a des messages les déplie : cinq au plus, puis
-« Afficher les N autres messages ». Une ligne sans message n'est pas un
+« Afficher les N autres messages », qui devient « Afficher moins ». Une ligne sans message n'est pas un
 bouton.
 
 Les lignes viennent de l'attribut `lines` du capteur ; s'il manque (version

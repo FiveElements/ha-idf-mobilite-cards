@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { baseStyles } from '../src/core/ui/styles';
+
+/**
+ * Les contrastes des thèmes, calculés selon WCAG 2.x à partir des couleurs
+ * écrites dans styles.ts. Le thème ha lit les variables de Home Assistant :
+ * il est vérifié avec ses valeurs par défaut, claires et sombres.
+ */
+const CSS = baseStyles.cssText;
+
+/** Le bloc de règles d'un sélecteur exact. */
+const block = (selector: string): string => {
+  const at = CSS.indexOf(`${selector} {`);
+  expect(at, selector).toBeGreaterThanOrEqual(0);
+  return CSS.slice(at, CSS.indexOf('}', at));
+};
+const prop = (body: string, name: string): string | undefined =>
+  new RegExp(`(?:^|[;{\\s])${name}:\\s*([^;]+);`).exec(body)?.[1]?.trim();
+
+type Rgb = [number, number, number];
+const rgb = (hex: string): Rgb => {
+  const byte = (i: number): number => Number.parseInt(hex.slice(1 + i, 3 + i), 16);
+  return [byte(0), byte(2), byte(4)];
+};
+const channel = (c: number): number => {
+  const s = c / 255;
+  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+const luminance = ([r, g, b]: Rgb): number =>
+  0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+const ratio = (a: Rgb, b: Rgb): number => {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+/** color-mix(in srgb, a p, b) */
+const mix = (a: Rgb, p: number, b: Rgb): Rgb => [
+  a[0] * p + b[0] * (1 - p),
+  a[1] * p + b[1] * (1 - p),
+  a[2] * p + b[2] * (1 - p),
+];
+
+const dark = block('ha-card.theme-dark');
+const light = block('ha-card.theme-light');
+const ha = block('ha-card.theme-ha');
+
+describe('contrastes des thèmes', () => {
+  it('dark : le bleu information fait 3:1 sur le fond teinté du bandeau', () => {
+    const info = rgb(prop(dark, '--idf-info') ?? '#000000');
+    const bg = rgb(prop(dark, '--idf-bg') ?? '#000000');
+    expect(ratio(info, mix(info, 0.14, bg))).toBeGreaterThanOrEqual(3);
+  });
+
+  it('un passage trop juste n’est plus estompé par l’opacité, mais atténué en couleur', () => {
+    expect(CSS).not.toMatch(/\.tc\.late\s*\{[^}]*opacity/);
+    const late = block('.tc.late .time');
+    expect(prop(late, 'color')).toBe('var(--idf-muted)');
+    // Annule l'opacité d'un horaire théorique : la couleur seule doit tenir 4,5:1.
+    expect(prop(late, 'opacity')).toBe('1');
+    for (const theme of [dark, light]) {
+      const muted = rgb(prop(theme, '--idf-muted') ?? '#000000');
+      expect(ratio(muted, rgb(prop(theme, '--idf-bg') ?? '#000000'))).toBeGreaterThanOrEqual(4.5);
+    }
+    // Thème ha : --secondary-text-color par défaut de Home Assistant.
+    expect(prop(ha, '--idf-muted')).toBe('var(--secondary-text-color)');
+    expect(ratio(rgb('#727272'), rgb('#ffffff'))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(rgb('#9b9b9b'), rgb('#1c1c1c'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('ha : orange et vert sombres, lisibles sur une carte claire comme sombre', () => {
+    for (const name of ['--idf-warn', '--idf-ok']) {
+      const value = prop(ha, name);
+      expect(value, name).toBe(prop(light, name));
+      expect(ratio(rgb(value ?? '#ffffff'), rgb('#ffffff'))).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(rgb(value ?? '#1c1c1c'), rgb('#1c1c1c'))).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('ha : la couleur des statuts fait 4,5:1 sur une carte claire comme sombre', () => {
+    const status = prop(ha, '--idf-status');
+    const m =
+      /^color-mix\(in srgb, var\(--error-color, (#[0-9a-f]{6})\) (\d+)%, var\(--primary-text-color\)\)$/.exec(
+        status ?? ''
+      );
+    expect(m, status).not.toBeNull();
+    const error = rgb(m?.[1] ?? '#ffffff');
+    const p = Number(m?.[2]) / 100;
+    // Texte et fond par défaut de Home Assistant, clairs puis sombres.
+    expect(ratio(mix(error, p, rgb('#212121')), rgb('#ffffff'))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(mix(error, p, rgb('#e1e1e1')), rgb('#1c1c1c'))).toBeGreaterThanOrEqual(4.5);
+  });
+});

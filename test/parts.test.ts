@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { render, type TemplateResult } from 'lit';
-import { parseDeparture, parseLine } from '../src/core/parse';
-import { lineName, modeOf, picto, timeCell } from '../src/core/ui/parts';
-import { LINES, NOW, dep, type LineKey } from './fixtures/data';
+import { parseDeparture, parseLine, parseMessage } from '../src/core/parse';
+import { lineName, messageList, modeOf, picto, timeCell } from '../src/core/ui/parts';
+import { LINES, NOW, dep, msg, type LineKey } from './fixtures/data';
 
 const mount = (tpl: TemplateResult): HTMLElement => {
   const host = document.createElement('div');
@@ -84,8 +84,32 @@ describe('colonne temps', () => {
     expect(host.querySelector('.sr-only')?.textContent).toBe('horaire inconnu');
   });
 
+  it('passage trop juste à pied : atténué et dit en texte', () => {
+    const host = cell(dep('bus', 7), { late: true });
+    expect(host.querySelector('.tc')?.classList.contains('late')).toBe(true);
+    expect(host.querySelector('.time')?.textContent).toBe('7min');
+    expect(host.querySelector('.sr-only')?.textContent).toBe(', trop tard pour partir à pied');
+  });
+
   it('un statut ne passe jamais en style non actualisé', () => {
     const host = cell(dep('m14', 5, { status: 'cancelled' }), { stale: true });
     expect(host.querySelector('.time')?.classList.contains('theoretical')).toBe(false);
+  });
+});
+
+describe('liste des messages', () => {
+  it('la sévérité de chaque message est dite en texte, pas seulement par la couleur', () => {
+    const host = mount(
+      messageList([
+        parseMessage(msg(['t3a'])),
+        parseMessage(msg(['t3a'], { id: 'b', severity: 'information' })),
+      ])
+    );
+    const items = [...host.querySelectorAll('ul.messages li')];
+    expect(items.map((li) => li.querySelector('.sr-only')?.textContent)).toEqual([
+      'Perturbation : ',
+      'Information : ',
+    ]);
+    expect(items[0]?.querySelector('.msg-title')?.textContent).toBe('Travaux');
   });
 });

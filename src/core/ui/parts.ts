@@ -67,7 +67,9 @@ export function lineText(line: LineInfo): string {
 
 /**
  * Indice de ligne : rond (métro), carré arrondi (RER, train), blanc à barres
- * de couleur en haut et en bas (tram), rectangle (bus).
+ * de couleur en haut et en bas (tram), rectangle (bus). Masqué aux lecteurs
+ * d'écran : l'appelant dit le nom de la ligne (`lineName`), sans quoi
+ * l'indice serait lu deux fois.
  */
 export function linePicto(line: LineInfo): TemplateResult {
   const label = lineText(line);
@@ -77,7 +79,10 @@ export function linePicto(line: LineInfo): TemplateResult {
     '--lc': background,
     '--lt': lineTextColor(line.text_color, background),
   });
-  return html`<span class="lp ${shape} ${label.length > 3 ? 'long' : ''}" style=${style}
+  return html`<span
+    class="lp ${shape} ${label.length > 3 ? 'long' : ''}"
+    style=${style}
+    aria-hidden="true"
     >${label}</span
   >`;
 }
@@ -104,7 +109,7 @@ export const srOnly = (text: string): TemplateResult => html`<span class="sr-onl
  * d'écran : un `title` n'est pas lu en navigation normale. `stale` : le
  * quai n'a pas répondu, l'horaire vient d'un relevé précédent ; il s'affiche
  * comme un horaire théorique. `late` : trop juste pour l'attraper à pied
- * (contrat v1, `leave_at`), l'horaire est atténué.
+ * (contrat v1, `leave_at`), l'horaire est atténué et la raison est lue.
  */
 export function timeCell(
   dep: Departure,
@@ -127,7 +132,7 @@ export function timeCell(
       }</span
     >${label.kind === 'unknown' ? srOnly(t('common.unknown_time')) : nothing}${
       theoretical ? srOnly(`, ${hint}`) : nothing
-    }${
+    }${late ? srOnly(`, ${t('leave.late')}`) : nothing}${
       delay
         ? html`<span
               class="delay"
@@ -146,19 +151,24 @@ export const MESSAGE_LIMIT = 5;
 /**
  * La liste dépliée des messages trafic. Le texte garde ses retours à la ligne
  * par CSS. Avec `more`, la liste s'arrête à `MESSAGE_LIMIT` messages et un
- * bouton déplie le reste : un arrêt peut en porter des centaines.
+ * bouton déplie le reste : un arrêt peut en porter des centaines. Le bouton
+ * reste à sa place une fois la liste dépliée, pour la replier : le focus ne
+ * se perd pas. La sévérité de chaque message est lue en tête, la couleur de
+ * sa bordure ne la dit qu'aux voyants.
  */
 export function messageList(
   messages: readonly TrafficMessage[],
   more?: { open: boolean; toggle: () => void }
 ): TemplateResult {
-  const capped = more && !more.open && messages.length > MESSAGE_LIMIT;
-  const shown = capped ? messages.slice(0, MESSAGE_LIMIT) : messages;
+  const long = more !== undefined && messages.length > MESSAGE_LIMIT;
+  const shown = long && !more.open ? messages.slice(0, MESSAGE_LIMIT) : messages;
   return html`<ul class="messages">
       ${shown.map(
         (m) =>
           html`<li class=${severityClass(m.severity)}>
-            ${
+            ${srOnly(
+              `${t(m.severity === 'perturbation' ? 'severity.perturbation' : 'severity.information')} : `
+            )}${
               m.category === 'equipment'
                 ? html`<ha-icon
                     class="msg-icon"
@@ -173,9 +183,17 @@ export function messageList(
       )}
     </ul>
     ${
-      capped
-        ? html`<button class="more" @click=${more.toggle}>
-            ${t('common.show_more', { n: messages.length - MESSAGE_LIMIT })}
+      long
+        ? html`<button
+            class="more"
+            aria-expanded=${more.open ? 'true' : 'false'}
+            @click=${more.toggle}
+          >
+            ${
+              more.open
+                ? t('common.show_less')
+                : t('common.show_more', { n: messages.length - MESSAGE_LIMIT })
+            }
           </button>`
         : nothing
     }`;

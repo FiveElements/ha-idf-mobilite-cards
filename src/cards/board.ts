@@ -407,7 +407,11 @@ export class IdfMobiliteBoardCard extends IdfBaseCard<BoardConfig> {
       >
         <ha-icon class="lead" icon=${status.icon} aria-hidden="true"></ha-icon>
         ${label}
-        <ha-icon class="chev" icon=${open ? 'mdi:chevron-up' : 'mdi:chevron-down'}></ha-icon>
+        <ha-icon
+          class="chev"
+          icon=${open ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+          aria-hidden="true"
+        ></ha-icon>
       </button>
       ${open ? messageList(messages, { open: ctx.isOpen(more), toggle: () => ctx.toggle(more) }) : nothing}
     </div>`;
