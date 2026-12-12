@@ -13,6 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Le jeton ne reste pas dans .git/config : une dépendance compromise
+          # ne doit pas pouvoir s'en servir.
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -26,6 +30,14 @@ jobs:
       # Avec la couverture : sous les seuils de vite.config.ts, le job échoue.
       - run: npm test
       - run: npm run build
+      # Les mêmes vérifications que release.yml : un bundle vide ou sans une
+      # des cartes est refusé avant la fusion, pas découvert à la publication.
+      - name: Vérifier que le bundle n'est pas vide et contient les cartes
+        run: |
+          test -s dist/idf-mobilite-cards.js
+          grep -q 'idf-mobilite-board-card' dist/idf-mobilite-cards.js
+          grep -q 'idf-mobilite-traffic-card' dist/idf-mobilite-cards.js
+          grep -q 'idf-mobilite-next-card' dist/idf-mobilite-cards.js
       - run: npm audit --audit-level=high
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

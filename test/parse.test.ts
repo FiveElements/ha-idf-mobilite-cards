@@ -85,6 +85,7 @@ describe('relecture des attributs', () => {
       entity({ contract_version: '1', polling: 'non', walk: { minutes: -3, distance_m: 'x' } })
     );
     expect(data).toMatchObject({ contractVersion: null, polling: true, walk: null });
+    expect('trafficStatus' in parseStop(entity({ traffic_status: 'rouge' }))).toBe(false);
     expect(parseStop(entity({ walk: [] })).walk).toBeNull();
     expect(parseStop(entity({ walk: { distance_m: 400 } })).walk).toEqual({
       minutes: null,
@@ -120,7 +121,11 @@ describe('relecture des attributs', () => {
   });
 
   it('accepte une entité sans aucun attribut', () => {
-    expect(parseStop(entity(undefined))).toEqual({
+    // `toStrictEqual` : une clé v1 absente doit rester absente, pas valoir
+    // `undefined` (`toEqual` ne verrait pas la différence).
+    const data = parseStop(entity(undefined));
+    expect('trafficStatus' in data).toBe(false);
+    expect(data).toStrictEqual({
       stopName: '',
       commune: '',
       departures: [],

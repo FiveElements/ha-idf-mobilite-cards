@@ -4,23 +4,22 @@ on:
   push:
     tags: ['v*']
 
-# Lecture seule par défaut ; l'écriture n'est accordée qu'au job qui crée la
-# publication, et seulement sur le contenu (OpenSSF Scorecard, Token-Permissions).
+# Lecture seule par défaut (OpenSSF Scorecard, Token-Permissions). Deux jobs :
+# `construction` vérifie et construit sans aucun droit d'écriture — c'est lui
+# qui exécute le code des dépendances (`npm`) — et `publication`, seul à
+# pouvoir écrire, ne lance jamais `npm` : il reprend le bundle construit,
+# l'atteste et le publie.
 permissions:
   contents: read
 
 jobs:
-  release:
+  construction:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      # Créer la publication et y joindre le bundle.
-      contents: write
+      contents: read
       # Lire les vérifications du commit tagué.
       checks: read
-      # Attestation de provenance du bundle (Sigstore, sans clé à garder).
-      id-token: write
-      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,6 +95,31 @@ jobs:
           VER="${GITHUB_REF_NAME#v}"
           # Le minifieur peut écrire la version entre guillemets ou accents graves.
           grep -qF "\"$VER\"" dist/idf-mobilite-cards.js || grep -qF "'$VER'" dist/idf-mobilite-cards.js || grep -qF "\`$VER\`" dist/idf-mobilite-cards.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle
+          path: dist/idf-mobilite-cards.js
+          if-no-files-found: error
+          retention-days: 1
+
+  publication:
+    needs: construction
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Créer la publication et y joindre le bundle.
+      contents: write
+      # Attestation de provenance du bundle (Sigstore, sans clé à garder).
+      id-token: write
+      attestations: write
+    steps:
+      # Ni checkout ni `npm` : seul le bundle vérifié par `construction` arrive ici.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+          path: dist
+      - name: Vérifier que le bundle téléchargé n'est pas vide
+        run: test -s dist/idf-mobilite-cards.js
       # La provenance du bundle est vérifiable : `gh attestation verify
       # idf-mobilite-cards.js -R FiveElements/ha-idf-mobilite-cards`.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

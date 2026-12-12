@@ -4,3 +4,8 @@ site/
 coverage/
 *.log
 .DS_Store
+.claude/settings.local.json
+.mcp.json
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/

@@ -11,6 +11,7 @@
     "perf": "error"
   },
   "rules": {
+    "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
     "typescript/restrict-template-expressions": "error",

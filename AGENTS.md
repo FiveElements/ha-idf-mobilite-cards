@@ -91,7 +91,7 @@ npm run format      # prettier --write src test
 
 Les quatre premières sont les portes : elles doivent toutes passer avant un
 commit. `npm test` échoue sous les seuils de couverture de `vite.config.ts`
-(lignes 98 %, branches 93 %, fonctions 98 %). La CI ajoute
+(lignes 98 %, branches 93 %, fonctions 98 %, instructions 97 %). La CI ajoute
 `npm audit --audit-level=high`, et installe toujours avec
 `npm ci --ignore-scripts` : aucune dépendance n'a besoin d'un script
 d'installation.
@@ -326,12 +326,14 @@ carte ne lit jamais `entity.attributes` directement.
 
 - **`lib: ES2022` dans `tsconfig.json` est délibéré** : rien ne polyfille
   `toSorted` ou `findLast` dans un navigateur ancien. Trier une copie avec
-  `sort` et une désactivation de lint justifiée en français.
+  `sort` et une désactivation de lint justifiée en français. La cible du
+  bundle (`build.target` dans `vite.config.ts`) est `es2022` elle aussi :
+  `Object.hasOwn` et `.at()` en sont.
 - **Ne jamais élargir un réglage de compilateur pour faire passer une règle
   de lint.** Corrigez le code, ou posez un `oxlint-disable-next-line` avec
   une justification en français.
-- **Le bundle ne doit jamais être vide** : `release.yml` vérifie qu'il existe
-  et qu'il contient les trois balises.
+- **Le bundle ne doit jamais être vide** : `validate.yml` et `release.yml`
+  vérifient qu'il existe et qu'il contient les trois balises.
 - **Le tag est la seule version.** `VERSION` (`src/index.ts`) vient de
   `IDF_CARDS_VERSION`, injecté par `define` (`vite.config.ts`) depuis la
   variable `CARDS_VERSION` ; hors publication il vaut `dev`. Le champ
@@ -341,8 +343,12 @@ carte ne lit jamais `entity.attributes` directement.
   dont les vérifications exigées (`build`, `hacs`,
   `Analyse (javascript-typescript)`, `Analyse (actions)`, runs de GitHub
   Actions seulement) ne sont pas vertes ; le checkout ne garde pas le jeton
-  (`persist-credentials: false`). Le bundle reçoit une attestation de
-  provenance, et les notes suivent les catégories de `.github/release.yml`.
+  (`persist-credentials: false`, comme dans tous les workflows). Le job
+  `construction`, en lecture seule, fait ces vérifications, passe les portes,
+  construit et vérifie le bundle ; le job `publication`, seul à pouvoir
+  écrire, ne lance pas `npm` : il télécharge l'artefact, l'atteste
+  (provenance) et publie, avec des notes qui suivent les catégories de
+  `.github/release.yml`.
 - **Documentation** : `docs.yml` construit le site (`mkdocs build --strict`)
   sur chaque demande de fusion et ne le déploie que depuis `main`. Son job
   s'appelle `docs` : `build` est réservé à `validate.yml`, qu'exige la règle.
@@ -350,7 +356,7 @@ carte ne lit jamais `entity.attributes` directement.
   en mode librairie, Vite seul ne retire pas les espaces.
 - **Dependabot** : la fusion automatique n'est armée que si l'auteur de la
   demande **et** l'acteur de l'évènement sont Dependabot, et jamais pour une
-  montée majeure. Une version n'est proposée que 5 jours après sa sortie
+  montée majeure ni pour `lit` (empaquetée dans le bundle). Une version n'est proposée que 5 jours après sa sortie
   (`cooldown`).
 - Zéro dépendance d'exécution hors `lit`, empaquetée dans le bundle. `lit`
   reste en `dependencies` pour que `npm audit --omit=dev` la scanne.
