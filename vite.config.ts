@@ -1,6 +1,11 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // Le tag de publication est la seule version : release.yml le passe dans
+  // CARDS_VERSION. Un build local annonce `dev`, jamais un numéro inventé.
+  define: {
+    IDF_CARDS_VERSION: JSON.stringify(process.env.CARDS_VERSION || 'dev'),
+  },
   build: {
     lib: {
       entry: 'src/index.ts',

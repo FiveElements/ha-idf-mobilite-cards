@@ -9,8 +9,12 @@ import { IdfMobiliteBoardCard, TAG as BOARD } from './cards/board';
 import { IdfMobiliteTrafficCard, TAG as TRAFFIC } from './cards/traffic';
 import { IdfMobiliteNextCard, TAG as NEXT } from './cards/next';
 
-/** Tenu égal au champ `version` de package.json par test/registry.test.ts. */
-export const VERSION = '0.1.0';
+/**
+ * La version annoncée en console. Le tag de publication est la seule
+ * version : `release.yml` le passe au build (`CARDS_VERSION`), qui l'injecte
+ * ici (`define` dans vite.config.ts). Hors publication, elle vaut `dev`.
+ */
+export const VERSION: string = IDF_CARDS_VERSION;
 
 defineCard(BOARD, IdfMobiliteBoardCard, t('board.name'), t('board.description'));
 defineCard(TRAFFIC, IdfMobiliteTrafficCard, t('traffic_card.name'), t('traffic_card.description'));
